@@ -276,27 +276,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 
 	const tagsHtml = artifact.tags.map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join("");
 
-	const filesDrawerHtml =
-		artifact.file_count > 1
-			? `<details class="files-drawer">
-				<summary>Bundle files (${artifact.file_count} files · ${formatBytes(artifact.total_bytes)})</summary>
-				<ul class="file-list">
-					${artifact.files
-						.map((f) => {
-							const encoded = f.path
-								.split("/")
-								.map((s) => encodeURIComponent(s))
-								.join("/");
-							return `<li>
-								<a href="/raw/${escapeHtml(artifact.id)}/${encoded}" target="_blank" rel="noopener">${escapeHtml(f.path)}</a>
-								<span class="muted">${formatBytes(f.size)} · ${escapeHtml(f.content_type)}</span>
-							</li>`;
-						})
-						.join("")}
-				</ul>
-			</details>`
-			: "";
-
 	let mainBody = "";
 	let extraHead = "";
 	let extraScript = "";
@@ -328,7 +307,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 						${tagsHtml}
 					</div>
 				</div>
-				${filesDrawerHtml}
 				<div id="md-view" class="markdown-body">Loading content...</div>
 				<pre id="md-source" class="raw-source" hidden></pre>
 			</article>
@@ -338,11 +316,114 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				import { marked } from "https://cdn.jsdelivr.net/npm/marked@15.0.7/lib/marked.esm.js";
 				import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.es.mjs";
 				import hljs from "https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/+esm";
-				import renderMathInElement from "https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/auto-render.mjs";
+				import katex from "https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.mjs";
 				import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 
 				const rawUrl = ${JSON.stringify(artifact.raw_url)};
 				const baseRaw = ${JSON.stringify(`/raw/${artifact.id}/`)};
+
+				// Extract LaTeX math BEFORE Markdown parsing so underscores (_), angle brackets (<),
+				// and backslashes (\\) inside formulas are never mangled by marked or DOMPurify.
+				function protectMath(src) {
+					const math = [];
+					const token = (expr, display) => {
+						const id = math.length;
+						math.push({ expr: expr.trim(), display });
+						return "@@MATHBLOCK" + id + "@@";
+					};
+					let out = "";
+					let i = 0;
+					const n = src.length;
+					while (i < n) {
+						// Skip fenced code blocks
+						if ((i === 0 || src[i - 1] === "\\n") && (src.startsWith("\`\`\`", i) || src.startsWith("~~~", i))) {
+							const ch = src[i];
+							let fLen = 0;
+							while (i + fLen < n && src[i + fLen] === ch) fLen++;
+							const fence = ch.repeat(fLen);
+							const lineEnd = src.indexOf("\\n", i + fLen);
+							const closeIdx = lineEnd === -1 ? -1 : src.indexOf("\\n" + fence, lineEnd);
+							if (closeIdx === -1) { out += src.slice(i); break; }
+							const afterClose = src.indexOf("\\n", closeIdx + 1 + fLen);
+							const end = afterClose === -1 ? n : afterClose + 1;
+							out += src.slice(i, end);
+							i = end;
+							continue;
+						}
+						// Skip inline code spans
+						if (src[i] === "\`") {
+							let ticks = 0;
+							while (i + ticks < n && src[i + ticks] === "\`") ticks++;
+							const delim = "\`".repeat(ticks);
+							const close = src.indexOf(delim, i + ticks);
+							if (close !== -1) {
+								out += src.slice(i, close + ticks);
+								i = close + ticks;
+								continue;
+							}
+						}
+						// Preserve escaped literal dollar signs
+						if (src[i] === "\\\\" && i + 1 < n && src[i + 1] === "$") {
+							out += "\\\\$";
+							i += 2;
+							continue;
+						}
+						// Display math $$...$$
+						if (src[i] === "$" && src[i + 1] === "$") {
+							let j = i + 2;
+							while (j < n - 1) {
+								if (src[j] === "\\\\" && j + 1 < n) { j += 2; continue; }
+								if (src[j] === "$" && src[j + 1] === "$") break;
+								j++;
+							}
+							if (j < n - 1 && src[j] === "$" && src[j + 1] === "$") {
+								out += token(src.slice(i + 2, j), true);
+								i = j + 2;
+								continue;
+							}
+						}
+						// Display math \\[...\\]
+						if (src[i] === "\\\\" && src[i + 1] === "[") {
+							const close = src.indexOf("\\\\]", i + 2);
+							if (close !== -1) {
+								out += token(src.slice(i + 2, close), true);
+								i = close + 2;
+								continue;
+							}
+						}
+						// Inline math \\(...\\)
+						if (src[i] === "\\\\" && src[i + 1] === "(") {
+							const close = src.indexOf("\\\\)", i + 2);
+							if (close !== -1 && !src.slice(i + 2, close).includes("\\n")) {
+								out += token(src.slice(i + 2, close), false);
+								i = close + 2;
+								continue;
+							}
+						}
+						// Inline math $...$
+						if (src[i] === "$" && src[i + 1] !== "$" && src[i + 1] !== " " && src[i + 1] !== "\\t" && src[i + 1] !== "\\n") {
+							let j = i + 1;
+							let found = -1;
+							while (j < n && src[j] !== "\\n") {
+								if (src[j] === "\\\\") { j += 2; continue; }
+								if (src[j] === "$") {
+									if (src[j - 1] !== " " && src[j - 1] !== "\\t" && !/[0-9]/.test(src[j + 1] || "")) {
+										found = j;
+										break;
+									}
+								}
+								j++;
+							}
+							if (found !== -1) {
+								out += token(src.slice(i + 1, found), false);
+								i = found + 1;
+								continue;
+							}
+						}
+						out += src[i++];
+					}
+					return { text: out, math };
+				}
 
 				const renderer = new marked.Renderer();
 				const origImage = renderer.image.bind(renderer);
@@ -358,12 +439,35 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				const mdText = await res.text();
 				document.getElementById("md-source").textContent = mdText;
 
-				const html = DOMPurify.sanitize(await marked.parse(mdText), {
+				const { text: protectedMd, math } = protectMath(mdText);
+				const cleanHtml = DOMPurify.sanitize(await marked.parse(protectedMd), {
 					ADD_TAGS: ["iframe"],
 					ADD_ATTR: ["allow", "allowfullscreen", "frameborder", "sandbox"],
 				});
+				const renderedHtml = cleanHtml.replace(/@@MATHBLOCK(\\d+)@@/g, (_, idx) => {
+					const item = math[Number(idx)];
+					if (!item) return "";
+					try {
+						return katex.renderToString(item.expr, {
+							displayMode: item.display,
+							throwOnError: false,
+							strict: "ignore",
+						});
+					} catch {
+						return item.expr;
+					}
+				});
+
 				const container = document.getElementById("md-view");
-				container.innerHTML = html;
+				container.innerHTML = renderedHtml;
+
+				// Wrap tables for horizontal scroll on narrow screens
+				container.querySelectorAll("table").forEach((tbl) => {
+					const wrap = document.createElement("div");
+					wrap.className = "table-wrap";
+					tbl.parentNode.insertBefore(wrap, tbl);
+					wrap.appendChild(tbl);
+				});
 
 				// Render Mermaid diagrams
 				const mermaidBlocks = container.querySelectorAll("pre code.language-mermaid");
@@ -386,17 +490,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 
 				// Syntax highlight code blocks
 				container.querySelectorAll("pre code").forEach((el) => hljs.highlightElement(el));
-
-				// Render KaTeX math
-				renderMathInElement(container, {
-					delimiters: [
-						{ left: "$$", right: "$$", display: true },
-						{ left: "$", right: "$", display: false },
-						{ left: "\\\\(", right: "\\\\)", display: false },
-						{ left: "\\\\[", right: "\\\\]", display: true },
-					],
-					throwOnError: false,
-				});
 
 				const toggleBtn = document.getElementById("toggle-source");
 				if (toggleBtn) {
@@ -427,7 +520,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 						<span class="pill">${formatDate(artifact.updated_at)}</span>
 						${tagsHtml}
 					</div>
-					${filesDrawerHtml}
 				</div>
 			</section>
 		`;
@@ -465,7 +557,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 						${tagsHtml}
 					</div>
 					${artifact.description ? `<p class="lead" style="margin-top:8px">${escapeHtml(artifact.description)}</p>` : ""}
-					${filesDrawerHtml}
 				</div>
 			</section>
 		`;
@@ -513,7 +604,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 						${tagsHtml}
 					</div>
 					${artifact.description ? `<p class="lead" style="margin-top:8px">${escapeHtml(artifact.description)}</p>` : ""}
-					${filesDrawerHtml}
 				</div>
 			</section>
 		`;
@@ -612,9 +702,11 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.markdown-body :not(pre) > code { background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
 		.markdown-body img { max-width: 100%; border-radius: 8px; margin: 12px 0; }
 		.markdown-body blockquote { margin: 16px 0; padding: 4px 16px; border-left: 3px solid var(--accent); color: var(--muted); }
-		.markdown-body table { width: 100%; border-collapse: collapse; margin: 16px 0; }
-		.markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
-		.markdown-body th { background: var(--surface-2); }
+		.markdown-body .table-wrap { overflow-x: auto; margin: 16px 0; }
+		.markdown-body table { width: 100%; border-collapse: collapse; margin: 0; font-size: 14px; }
+		.markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+		.markdown-body th { background: var(--surface-2); white-space: nowrap; }
+		.markdown-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 		.mermaid-box { display: flex; justify-content: center; margin: 18px 0; overflow-x: auto; }
 		.raw-source { background: #0d1117; color: #e6ebf5; padding: 16px; border-radius: 10px; overflow-x: auto; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; }
 		.media-wrap { max-width: 1120px; margin: 24px auto 64px; padding: 0 20px; }
@@ -634,8 +726,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		}
 		.sandbox-frame { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
 		.stage-meta { margin-top: 14px; }
-		.files-drawer { margin: 14px 0; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
-		.files-drawer summary { cursor: pointer; font-weight: 500; }
 		.file-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
 		.file-list li { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 12px; padding: 6px 8px; background: var(--surface); border-radius: 6px; }
 		.muted { color: var(--muted); }
