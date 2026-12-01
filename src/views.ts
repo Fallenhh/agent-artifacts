@@ -461,12 +461,92 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				const container = document.getElementById("md-view");
 				container.innerHTML = renderedHtml;
 
-				// Wrap tables for horizontal scroll on narrow screens
+				// Enhance tables: card wrapper, group dividers, highlight rows, and sticky lead columns
 				container.querySelectorAll("table").forEach((tbl) => {
 					const wrap = document.createElement("div");
 					wrap.className = "table-wrap";
 					tbl.parentNode.insertBefore(wrap, tbl);
 					wrap.appendChild(tbl);
+
+					const rows = Array.from(tbl.querySelectorAll("tbody tr"));
+					const colCount = tbl.querySelectorAll("thead th").length;
+					let hasBlankLead = false;
+					let boldMethodCount = 0;
+
+					rows.forEach((tr, idx) => {
+						const cells = tr.querySelectorAll("td");
+						if (!cells.length) return;
+						const c0 = cells[0].textContent.trim();
+						if (!c0) hasBlankLead = true;
+						if (idx > 0 && c0 && cells[0].querySelector("strong")) {
+							// Mark start of a new group in grouped tables
+							const prevC0 = rows[idx - 1].querySelector("td")?.textContent.trim();
+							if (!prevC0) tr.classList.add("group-start");
+						}
+						// Detect highlighted/primary method rows (e.g. **Floodgates**)
+						const leadCell = !c0 && cells[1] ? cells[1] : cells[0];
+						const strongEl = leadCell.querySelector("strong");
+						if (strongEl && strongEl.textContent.trim() === leadCell.textContent.trim()) {
+							boldMethodCount++;
+							tr.dataset.boldLead = "1";
+						}
+						// Keep compact metric cells like "5.04 (7.5)" on a single line
+						cells.forEach((td, ci) => {
+							const txt = td.textContent.trim();
+							if (ci > 0 && txt.length > 0 && txt.length <= 18) {
+								td.classList.add("nowrap");
+							}
+						});
+					});
+
+					if (hasBlankLead) {
+						tbl.classList.add("grouped-table");
+						rows.forEach((tr, idx) => {
+							const c0 = tr.querySelector("td")?.textContent.trim();
+							if (idx > 0 && c0) tr.classList.add("group-start");
+						});
+					}
+					// Only tint bold-lead rows when they are minority summary/ours rows
+					if (boldMethodCount > 0 && boldMethodCount <= Math.max(2, rows.length * 0.35)) {
+						rows.forEach((tr) => {
+							if (tr.dataset.boldLead === "1") tr.classList.add("highlight-row");
+						});
+					}
+
+					const applySticky = () => {
+						const isOverflow = tbl.scrollWidth > wrap.clientWidth + 2;
+						wrap.classList.toggle("is-scrollable", isOverflow);
+						tbl.classList.toggle("is-wide", isOverflow || colCount >= 7);
+						if (!isOverflow) {
+							tbl.querySelectorAll(".sticky-c1, .sticky-c2").forEach((el) => {
+								el.classList.remove("sticky-c1", "sticky-c2");
+								el.style.left = "";
+							});
+							return;
+						}
+						const firstHeader = tbl.querySelector("thead th:first-child");
+						const secondHeader = tbl.querySelector("thead th:nth-child(2)");
+						const w1 = firstHeader ? Math.ceil(firstHeader.getBoundingClientRect().width) : 0;
+						const w2 = secondHeader ? Math.ceil(secondHeader.getBoundingClientRect().width) : 0;
+						const canPinTwo = hasBlankLead && w1 > 0 && w1 + w2 < wrap.clientWidth * 0.42;
+						const canPinOne = w1 > 0 && w1 < wrap.clientWidth * 0.35;
+
+						tbl.querySelectorAll("tr").forEach((tr) => {
+							const c1 = tr.children[0];
+							const c2 = tr.children[1];
+							if (c1 && (canPinOne || canPinTwo)) {
+								c1.classList.add("sticky-c1");
+								c1.style.left = "0px";
+								c1.classList.toggle("sticky-edge", !canPinTwo);
+							}
+							if (c2 && canPinTwo) {
+								c2.classList.add("sticky-c2", "sticky-edge");
+								c2.style.left = w1 + "px";
+							}
+						});
+					};
+					requestAnimationFrame(applySticky);
+					window.addEventListener("resize", applySticky);
 				});
 
 				// Render Mermaid diagrams
@@ -688,24 +768,111 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 	<style>
 		${BASE_STYLES}
 		.topbar-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45vw; }
-		.prose-wrap { max-width: 820px; margin: 28px auto 72px; padding: 32px 36px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-		@media (max-width: 640px) { .prose-wrap { margin: 12px; padding: 20px; } }
+		.prose-wrap { max-width: 920px; margin: 28px auto 72px; padding: 32px 38px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+		@media (max-width: 640px) { .prose-wrap { margin: 12px; padding: 18px; } }
 		.prose-header { margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
 		.prose-header h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.25; }
 		.lead { color: var(--muted); margin: 0 0 12px; font-size: 15px; }
 		.meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 		.markdown-body { font-size: 16px; line-height: 1.75; overflow-wrap: anywhere; }
-		.markdown-body h1, .markdown-body h2, .markdown-body h3 { margin-top: 1.6em; margin-bottom: 0.6em; line-height: 1.3; }
+		.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { margin-top: 1.6em; margin-bottom: 0.6em; line-height: 1.35; }
 		.markdown-body h2 { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 		.markdown-body pre { background: #0d1117; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
 		.markdown-body code { font-family: var(--mono); font-size: 0.9em; }
 		.markdown-body :not(pre) > code { background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
-		.markdown-body img { max-width: 100%; border-radius: 8px; margin: 12px 0; }
+		.markdown-body img { display: block; max-width: 100%; border-radius: 8px; margin: 18px auto 8px; border: 1px solid var(--border); }
 		.markdown-body blockquote { margin: 16px 0; padding: 4px 16px; border-left: 3px solid var(--accent); color: var(--muted); }
-		.markdown-body .table-wrap { overflow-x: auto; margin: 16px 0; }
-		.markdown-body table { width: 100%; border-collapse: collapse; margin: 0; font-size: 14px; }
-		.markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
-		.markdown-body th { background: var(--surface-2); white-space: nowrap; }
+		.markdown-body .table-wrap {
+			position: relative;
+			overflow-x: auto;
+			margin: 18px 0 24px;
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			background: var(--surface);
+			box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+			scrollbar-width: thin;
+		}
+		.markdown-body table {
+			width: 100%;
+			border-collapse: separate;
+			border-spacing: 0;
+			margin: 0;
+			font-size: 13px;
+			line-height: 1.45;
+			font-variant-numeric: tabular-nums;
+			overflow-wrap: normal;
+		}
+		.markdown-body th, .markdown-body td {
+			padding: 9px 13px;
+			border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+			vertical-align: middle;
+		}
+		.markdown-body th:not([align]):not([style*="text-align"]),
+		.markdown-body td:not([align]):not([style*="text-align"]) {
+			text-align: left;
+		}
+		.markdown-body thead th {
+			background: var(--surface-2);
+			color: var(--text);
+			font-size: 12px;
+			font-weight: 600;
+			letter-spacing: 0.01em;
+			white-space: nowrap;
+			border-bottom: 1.5px solid var(--border);
+		}
+		.markdown-body tbody tr:last-child td { border-bottom: 0; }
+		.markdown-body tbody tr:nth-child(even) td {
+			background: color-mix(in srgb, var(--surface-2) 32%, var(--surface));
+		}
+		.markdown-body tbody tr.group-start td {
+			border-top: 1.5px solid var(--border);
+		}
+		.markdown-body tbody tr.highlight-row td {
+			background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+			font-weight: 500;
+		}
+		.markdown-body tbody tr:hover td {
+			background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+		}
+		.markdown-body table.is-wide th,
+		.markdown-body table.is-wide td,
+		.markdown-body td.nowrap {
+			white-space: nowrap;
+		}
+		.markdown-body th.sticky-c1,
+		.markdown-body td.sticky-c1,
+		.markdown-body th.sticky-c2,
+		.markdown-body td.sticky-c2 {
+			position: sticky;
+			z-index: 2;
+			background: var(--surface);
+		}
+		.markdown-body thead th.sticky-c1,
+		.markdown-body thead th.sticky-c2 {
+			z-index: 3;
+			background: var(--surface-2);
+		}
+		.markdown-body tbody tr:nth-child(even) td.sticky-c1,
+		.markdown-body tbody tr:nth-child(even) td.sticky-c2 {
+			background: color-mix(in srgb, var(--surface-2) 32%, var(--surface));
+		}
+		.markdown-body tbody tr.highlight-row td.sticky-c1,
+		.markdown-body tbody tr.highlight-row td.sticky-c2 {
+			background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+		}
+		.markdown-body tbody tr:hover td.sticky-c1,
+		.markdown-body tbody tr:hover td.sticky-c2 {
+			background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+		}
+		.markdown-body .sticky-edge {
+			box-shadow: 1px 0 0 var(--border), 6px 0 10px -6px rgba(0, 0, 0, 0.25);
+		}
+		.markdown-body table u {
+			text-decoration: underline;
+			text-decoration-color: color-mix(in srgb, var(--accent) 65%, transparent);
+			text-underline-offset: 3px;
+			text-decoration-thickness: 1.5px;
+		}
 		.markdown-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 		.mermaid-box { display: flex; justify-content: center; margin: 18px 0; overflow-x: auto; }
 		.raw-source { background: #0d1117; color: #e6ebf5; padding: 16px; border-radius: 10px; overflow-x: auto; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; }
