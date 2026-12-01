@@ -1,6 +1,8 @@
 import type { ArtifactDTO } from "./types.ts";
 import { escapeHtml, formatBytes } from "./utils.ts";
 
+const REPO_URL = "https://github.com/Fallenhh/agent-artifacts";
+
 const GOOGLE_FONTS = `
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -262,6 +264,20 @@ export function renderGalleryPage(
 		}
 		.empty-title { font-family: var(--font-serif); font-size: 20px; color: var(--ink-strong); margin-bottom: 8px; }
 		code { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface); padding: 2px 6px; border-radius: 4px; }
+		.site-footer {
+			margin-top: 4rem;
+			padding-top: 1.25rem;
+			border-top: 1px solid var(--rule);
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			gap: 8px 16px;
+			font-family: var(--font-sans);
+			font-size: 12.5px;
+			color: var(--subtle);
+		}
+		.site-footer a { color: var(--muted); text-decoration-color: var(--rule); }
+		.site-footer a:hover { color: var(--ink-strong); }
 	</style>
 </head>
 <body>
@@ -278,6 +294,10 @@ export function renderGalleryPage(
 			</form>
 		</section>
 		${listHtml}
+		<footer class="site-footer">
+			<span>Published via <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a></span>
+			<span>AI-generated writings, figures &amp; 3D scenes</span>
+		</footer>
 	</main>
 </body>
 </html>`;
@@ -309,6 +329,12 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			: artifact.type;
 
 	if (effectiveMode === "markdown") {
+		const publishedDate = formatDate(artifact.created_at);
+		const updatedDate = formatDate(artifact.updated_at);
+		const dateText =
+			updatedDate !== publishedDate
+				? `Published ${publishedDate} · Updated ${updatedDate}`
+				: `Published ${publishedDate}`;
 		extraHead = `
 			<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css">
 			<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
@@ -318,6 +344,25 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				<aside id="left-toc" class="left-toc" aria-label="Table of contents" hidden></aside>
 				<article class="prose-wrap">
 					<div id="md-view" class="markdown-body">Loading...</div>
+					<footer class="article-colophon">
+						<div class="colophon-row">
+							<div class="colophon-meta">
+								<a href="/">← All Artifacts</a>
+								<span class="sep">·</span>
+								<time datetime="${escapeHtml(artifact.updated_at)}">${escapeHtml(dateText)}</time>
+							</div>
+							<div class="colophon-actions">
+								<button type="button" class="link-btn" id="copy-link">Copy link</button>
+								<span class="sep">·</span>
+								<a href="${escapeHtml(artifact.raw_url)}" target="_blank" rel="noopener">Raw</a>
+								<span class="sep">·</span>
+								<a href="#top" id="back-top">Top ↑</a>
+							</div>
+						</div>
+						<p class="colophon-note">
+							This piece was authored and exported by an AI agent; technical claims, equations, and benchmarks should be independently verified. Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a>.
+						</p>
+					</footer>
 				</article>
 			</div>
 		`;
@@ -623,14 +668,43 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 
 				// Syntax highlight code blocks
 				container.querySelectorAll("pre code").forEach((el) => hljs.highlightElement(el));
+
+				// Colophon interactive links
+				document.getElementById("copy-link")?.addEventListener("click", async (e) => {
+					try {
+						await navigator.clipboard.writeText(window.location.href);
+						const btn = e.currentTarget;
+						btn.textContent = "Copied";
+						setTimeout(() => { btn.textContent = "Copy link"; }, 1600);
+					} catch {}
+				});
+				document.getElementById("back-top")?.addEventListener("click", (e) => {
+					e.preventDefault();
+					window.scrollTo({ top: 0, behavior: "smooth" });
+				});
 			</script>
 		`;
 	} else if (effectiveMode === "image") {
+		const publishedDate = formatDate(artifact.updated_at);
 		mainBody = `
 			<section class="media-wrap">
 				<div class="media-stage" id="img-stage">
 					<img id="artifact-img" src="${escapeHtml(artifact.raw_url)}" alt="${safeTitle}">
 				</div>
+				<footer class="article-colophon" style="margin-top:2rem">
+					<div class="colophon-row">
+						<div class="colophon-meta">
+							<a href="/">← All Artifacts</a>
+							<span class="sep">·</span>
+							<time datetime="${escapeHtml(artifact.updated_at)}">${escapeHtml(publishedDate)}</time>
+						</div>
+						<div class="colophon-actions">
+							<a href="${escapeHtml(artifact.raw_url)}" target="_blank" rel="noopener">Raw</a>
+							<span class="sep">·</span>
+							<a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a>
+						</div>
+					</div>
+				</footer>
 			</section>
 		`;
 		extraScript = `
@@ -1028,6 +1102,63 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			margin: 1.4rem 0;
 		}
 		.mermaid-box { display: flex; justify-content: center; margin: 1.8rem 0; overflow-x: auto; }
+		.article-colophon {
+			margin-top: 4.5rem;
+			padding-top: 1.5rem;
+			border-top: 1px solid var(--rule);
+			font-family: var(--font-sans);
+			color: var(--muted);
+		}
+		.colophon-row {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px 20px;
+			font-size: 13px;
+		}
+		.colophon-meta, .colophon-actions {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px;
+		}
+		.colophon-row a, .colophon-row .link-btn {
+			color: var(--muted);
+			text-decoration: none;
+			transition: color 0.15s ease;
+		}
+		.colophon-row a:hover, .colophon-row .link-btn:hover {
+			color: var(--ink-strong);
+			text-decoration: underline;
+			text-decoration-color: var(--rule);
+			text-underline-offset: 3px;
+		}
+		.link-btn {
+			background: none;
+			border: 0;
+			padding: 0;
+			font: inherit;
+			cursor: pointer;
+		}
+		.article-colophon .sep { color: var(--rule); user-select: none; }
+		.colophon-note {
+			margin: 1rem 0 0;
+			font-size: 12.5px;
+			line-height: 1.65;
+			color: var(--subtle);
+		}
+		.colophon-note a {
+			color: var(--muted);
+			font-weight: 500;
+			text-decoration: underline;
+			text-decoration-color: var(--rule);
+			text-underline-offset: 2px;
+		}
+		.colophon-note a:hover {
+			color: var(--accent);
+			text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+		}
 		.fullscreen-frame { width: 100vw; height: 100vh; border: 0; display: block; background: #000; }
 		.fullscreen-stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: var(--surface); }
 		.floating-controls { position: fixed; bottom: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; }
