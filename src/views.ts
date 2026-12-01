@@ -347,8 +347,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 					<footer class="article-colophon">
 						<div class="colophon-row">
 							<div class="colophon-meta">
-								<a href="/">← All Artifacts</a>
-								<span class="sep">·</span>
 								<time datetime="${escapeHtml(artifact.updated_at)}">${escapeHtml(dateText)}</time>
 							</div>
 							<div class="colophon-actions">
@@ -360,7 +358,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 							</div>
 						</div>
 						<p class="colophon-note">
-							This piece was authored and exported by an AI agent; technical claims, equations, and benchmarks should be independently verified. Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a>.
+							Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a>
 						</p>
 					</footer>
 				</article>
@@ -694,14 +692,12 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				<footer class="article-colophon" style="margin-top:2rem">
 					<div class="colophon-row">
 						<div class="colophon-meta">
-							<a href="/">← All Artifacts</a>
-							<span class="sep">·</span>
 							<time datetime="${escapeHtml(artifact.updated_at)}">${escapeHtml(publishedDate)}</time>
 						</div>
 						<div class="colophon-actions">
 							<a href="${escapeHtml(artifact.raw_url)}" target="_blank" rel="noopener">Raw</a>
 							<span class="sep">·</span>
-							<a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a>
+							<span>Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a></span>
 						</div>
 					</div>
 				</footer>
