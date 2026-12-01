@@ -164,10 +164,6 @@ export function renderGalleryPage(
 							item.type === "image"
 								? `<div class="card-thumb"><img src="${escapeHtml(item.raw_url)}" alt="${escapeHtml(item.title)}" loading="lazy"></div>`
 								: "";
-						const tags = item.tags
-							.slice(0, 4)
-							.map((t) => `<span class="tag">#${escapeHtml(t)}</span>`)
-							.join("");
 						return `<a class="card" href="${escapeHtml(item.url)}">
 							${preview}
 							<div class="card-body">
@@ -176,8 +172,6 @@ export function renderGalleryPage(
 									<span class="muted">${formatBytes(item.total_bytes)}</span>
 								</div>
 								<h3 class="card-title">${escapeHtml(item.title)}</h3>
-								${item.description ? `<p class="card-desc">${escapeHtml(item.description)}</p>` : ""}
-								${tags ? `<div class="tags">${tags}</div>` : ""}
 								<div class="card-foot">
 									<span>${escapeHtml(item.agent)}</span>
 									<span>${formatDate(item.updated_at)}</span>
@@ -237,22 +231,15 @@ export function renderGalleryPage(
 	</style>
 </head>
 <body>
-	<header class="topbar">
-		<a class="brand" href="/"><span class="brand-dot"></span>${safeTitle}</a>
-		<span class="pill">Public Gallery</span>
-	</header>
 	<main class="container">
 		<section class="hero">
-			<div>
-				<h1>${safeTitle}</h1>
-				<p>Public writings, images, and interactive 3D scenes published by AI agents.</p>
-			</div>
+			<h1><a class="brand" href="/" style="font-size:26px"><span class="brand-dot"></span>${safeTitle}</a></h1>
 		</section>
 		<section class="controls">
 			<nav class="tabs">${tabsHtml}</nav>
 			<form class="search-form" method="get" action="/">
 				${activeType ? `<input type="hidden" name="type" value="${escapeHtml(activeType)}">` : ""}
-				<input class="search-input" type="search" name="q" value="${safeQ}" placeholder="Search title, tag, agent...">
+				<input class="search-input" type="search" name="q" value="${safeQ}" placeholder="Search...">
 				<button class="btn" type="submit">Search</button>
 			</form>
 		</section>
@@ -274,8 +261,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			? `<meta property="og:image" content="${escapeHtml(artifact.raw_url)}">`
 			: "";
 
-	const tagsHtml = artifact.tags.map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join("");
-
 	let mainBody = "";
 	let extraHead = "";
 	let extraScript = "";
@@ -296,19 +281,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		`;
 		mainBody = `
 			<article class="prose-wrap">
-				<div class="prose-header">
-					<h1>${safeTitle}</h1>
-					${artifact.description ? `<p class="lead">${escapeHtml(artifact.description)}</p>` : ""}
-					<div class="meta-row">
-						<span class="pill type-${artifact.type}">${typeLabel(artifact.type)}</span>
-						<span class="pill">by ${escapeHtml(artifact.agent)}</span>
-						<span class="pill">${formatDate(artifact.updated_at)}</span>
-						${isUnlisted ? `<span class="pill">Unlisted</span>` : ""}
-						${tagsHtml}
-					</div>
-				</div>
 				<div id="md-view" class="markdown-body">Loading content...</div>
-				<pre id="md-source" class="raw-source" hidden></pre>
 			</article>
 		`;
 		extraScript = `
@@ -437,7 +410,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 
 				const res = await fetch(rawUrl);
 				const mdText = await res.text();
-				document.getElementById("md-source").textContent = mdText;
 
 				const { text: protectedMd, math } = protectMath(mdText);
 				const cleanHtml = DOMPurify.sanitize(await marked.parse(protectedMd), {
@@ -570,17 +542,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 
 				// Syntax highlight code blocks
 				container.querySelectorAll("pre code").forEach((el) => hljs.highlightElement(el));
-
-				const toggleBtn = document.getElementById("toggle-source");
-				if (toggleBtn) {
-					toggleBtn.addEventListener("click", () => {
-						const src = document.getElementById("md-source");
-						const showing = !src.hidden;
-						src.hidden = showing;
-						container.hidden = !showing;
-						toggleBtn.textContent = showing ? "Source" : "Rendered";
-					});
-				}
 			</script>
 		`;
 	} else if (effectiveMode === "image") {
@@ -589,103 +550,47 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				<div class="media-stage" id="img-stage">
 					<img id="artifact-img" src="${escapeHtml(artifact.raw_url)}" alt="${safeTitle}">
 				</div>
-				<div class="media-info">
-					<h1>${safeTitle}</h1>
-					${artifact.description ? `<p class="lead">${escapeHtml(artifact.description)}</p>` : ""}
-					<div class="meta-row">
-						<span class="pill type-image">Image</span>
-						<span class="pill" id="img-dims">...</span>
-						<span class="pill">${formatBytes(artifact.total_bytes)}</span>
-						<span class="pill">by ${escapeHtml(artifact.agent)}</span>
-						<span class="pill">${formatDate(artifact.updated_at)}</span>
-						${tagsHtml}
-					</div>
-				</div>
 			</section>
 		`;
 		extraScript = `
 			<script>
 				const img = document.getElementById("artifact-img");
-				const dims = document.getElementById("img-dims");
-				const updateDims = () => {
-					if (img.naturalWidth) dims.textContent = img.naturalWidth + " × " + img.naturalHeight;
-				};
-				if (img.complete) updateDims(); else img.addEventListener("load", updateDims);
 				img.addEventListener("click", () => img.classList.toggle("zoomed"));
 			</script>
 		`;
 	} else if (effectiveMode === "html") {
 		const sandboxUrl = artifact.sandbox_url || `/sandbox/${artifact.id}/${artifact.entry_file}`;
 		mainBody = `
-			<section class="stage-wrap">
-				<div class="stage-frame-box" id="stage-box">
-					<iframe
-						id="sandbox-frame"
-						class="sandbox-frame"
-						src="${escapeHtml(sandboxUrl)}"
-						sandbox="allow-scripts allow-pointer-lock allow-downloads"
-						allow="fullscreen; xr-spatial-tracking"
-						loading="eager"
-					></iframe>
-				</div>
-				<div class="stage-meta">
-					<div class="meta-row">
-						<span class="pill type-html">3D / Interactive (Sandboxed)</span>
-						<span class="pill">by ${escapeHtml(artifact.agent)}</span>
-						<span class="pill">${formatBytes(artifact.total_bytes)}</span>
-						<span class="pill">${formatDate(artifact.updated_at)}</span>
-						${tagsHtml}
-					</div>
-					${artifact.description ? `<p class="lead" style="margin-top:8px">${escapeHtml(artifact.description)}</p>` : ""}
-				</div>
-			</section>
-		`;
-		extraScript = `
-			<script>
-				document.getElementById("reload-btn")?.addEventListener("click", () => {
-					const f = document.getElementById("sandbox-frame");
-					f.src = f.src;
-				});
-				document.getElementById("fs-btn")?.addEventListener("click", () => {
-					const box = document.getElementById("stage-box");
-					if (document.fullscreenElement) document.exitFullscreen();
-					else box.requestFullscreen?.();
-				});
-			</script>
+			<iframe
+				id="sandbox-frame"
+				class="fullscreen-frame"
+				src="${escapeHtml(sandboxUrl)}"
+				sandbox="allow-scripts allow-pointer-lock allow-downloads"
+				allow="fullscreen; xr-spatial-tracking"
+				loading="eager"
+			></iframe>
 		`;
 	} else if (effectiveMode === "model3d") {
 		extraHead = `<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>`;
 		mainBody = `
-			<section class="stage-wrap">
-				<div class="stage-frame-box model-box" id="stage-box">
-					<model-viewer
-						id="mv"
-						src="${escapeHtml(artifact.raw_url)}"
-						alt="${safeTitle}"
-						camera-controls
-						auto-rotate
-						autoplay
-						shadow-intensity="1"
-						environment-image="neutral"
-						style="width:100%;height:100%;background:radial-gradient(circle at 50% 40%, #232a3a, #0e1118);"
-					></model-viewer>
+			<div class="fullscreen-stage">
+				<model-viewer
+					id="mv"
+					src="${escapeHtml(artifact.raw_url)}"
+					alt="${safeTitle}"
+					camera-controls
+					auto-rotate
+					autoplay
+					shadow-intensity="1"
+					environment-image="neutral"
+					style="width:100%;height:100%;background:radial-gradient(circle at 50% 40%, #232a3a, #0e1118);"
+				></model-viewer>
+				<div class="floating-controls">
+					<button class="btn" id="mv-rotate">Auto-Rotate</button>
+					<button class="btn" id="mv-anim">Play/Pause</button>
+					<select class="btn" id="mv-clip" style="display:none"></select>
 				</div>
-				<div class="stage-meta">
-					<div class="btn-row" style="margin-bottom:10px">
-						<button class="btn" id="mv-rotate">Toggle Auto-Rotate</button>
-						<button class="btn" id="mv-anim">Pause/Play Animation</button>
-						<select class="btn" id="mv-clip" style="display:none"></select>
-					</div>
-					<div class="meta-row">
-						<span class="pill type-model3d">3D Model</span>
-						<span class="pill">by ${escapeHtml(artifact.agent)}</span>
-						<span class="pill">${formatBytes(artifact.total_bytes)}</span>
-						<span class="pill">${formatDate(artifact.updated_at)}</span>
-						${tagsHtml}
-					</div>
-					${artifact.description ? `<p class="lead" style="margin-top:8px">${escapeHtml(artifact.description)}</p>` : ""}
-				</div>
-			</section>
+			</div>
 		`;
 		extraScript = `
 			<script>
@@ -705,24 +610,12 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				document.getElementById("mv-anim")?.addEventListener("click", () => {
 					if (mv.paused) mv.play(); else mv.pause();
 				});
-				document.getElementById("fs-btn")?.addEventListener("click", () => {
-					const box = document.getElementById("stage-box");
-					if (document.fullscreenElement) document.exitFullscreen();
-					else box.requestFullscreen?.();
-				});
 			</script>
 		`;
 	} else {
 		mainBody = `
 			<section class="prose-wrap">
-				<h1>${safeTitle}</h1>
-				${artifact.description ? `<p class="lead">${escapeHtml(artifact.description)}</p>` : ""}
-				<div class="meta-row">
-					<span class="pill type-bundle">Bundle</span>
-					<span class="pill">by ${escapeHtml(artifact.agent)}</span>
-					<span class="pill">${artifact.file_count} files · ${formatBytes(artifact.total_bytes)}</span>
-					${tagsHtml}
-				</div>
+				<h1 style="margin-top:0">${safeTitle}</h1>
 				<ul class="file-list" style="margin-top:18px">
 					${artifact.files
 						.map((f) => {
@@ -740,16 +633,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			</section>
 		`;
 	}
-
-	const topActions = `
-		<div class="btn-row">
-			<button class="btn" id="copy-link">Copy Link</button>
-			${effectiveMode === "markdown" ? `<button class="btn" id="toggle-source">Source</button>` : ""}
-			${effectiveMode === "html" ? `<button class="btn" id="reload-btn">Reload</button>` : ""}
-			${effectiveMode === "html" || effectiveMode === "model3d" ? `<button class="btn" id="fs-btn">Fullscreen</button>` : ""}
-			<a class="btn" href="${escapeHtml(artifact.raw_url)}" target="_blank" rel="noopener">Raw</a>
-		</div>
-	`;
 
 	return `<!doctype html>
 <html lang="en">
@@ -875,47 +758,25 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		}
 		.markdown-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 		.mermaid-box { display: flex; justify-content: center; margin: 18px 0; overflow-x: auto; }
-		.raw-source { background: #0d1117; color: #e6ebf5; padding: 16px; border-radius: 10px; overflow-x: auto; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; }
-		.media-wrap { max-width: 1120px; margin: 24px auto 64px; padding: 0 20px; }
+		.markdown-body > h1:first-child { margin-top: 0; }
+		.fullscreen-frame { width: 100vw; height: 100vh; border: 0; display: block; background: #000; }
+		.fullscreen-stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #000; }
+		.floating-controls { position: fixed; bottom: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; }
+		.media-wrap { max-width: 1120px; margin: 28px auto 48px; padding: 0 20px; }
 		.media-stage {
 			background: repeating-conic-gradient(var(--surface-2) 0% 25%, var(--surface) 0% 50%) 50% / 20px 20px;
 			border: 1px solid var(--border); border-radius: var(--radius);
 			padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 360px; overflow: auto;
 		}
-		.media-stage img { max-width: 100%; max-height: 75vh; border-radius: 6px; cursor: zoom-in; }
+		.media-stage img { max-width: 100%; max-height: 85vh; border-radius: 6px; cursor: zoom-in; }
 		.media-stage img.zoomed { max-width: none; max-height: none; cursor: zoom-out; }
-		.media-info { margin-top: 18px; }
-		.media-info h1 { margin: 0 0 8px; font-size: 22px; }
-		.stage-wrap { max-width: 1280px; margin: 18px auto 48px; padding: 0 20px; }
-		.stage-frame-box {
-			width: 100%; height: calc(100vh - 180px); min-height: 480px;
-			border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #000;
-		}
-		.sandbox-frame { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
-		.stage-meta { margin-top: 14px; }
 		.file-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
-		.file-list li { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 12px; padding: 6px 8px; background: var(--surface); border-radius: 6px; }
+		.file-list li { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 12px; padding: 6px 8px; background: var(--surface-2); border-radius: 6px; }
 		.muted { color: var(--muted); }
 	</style>
 </head>
 <body>
-	<header class="topbar">
-		<div style="display:flex;align-items:center;gap:12px;min-width:0">
-			<a class="brand" href="/"><span class="brand-dot"></span>${safeSiteTitle}</a>
-			<span class="muted">/</span>
-			<span class="topbar-title">${safeTitle}</span>
-		</div>
-		${topActions}
-	</header>
 	<main>${mainBody}</main>
-	<script>
-		document.getElementById("copy-link")?.addEventListener("click", async (e) => {
-			await navigator.clipboard.writeText(window.location.href);
-			const btn = e.currentTarget;
-			btn.textContent = "Copied!";
-			setTimeout(() => { btn.textContent = "Copy Link"; }, 1600);
-		});
-	</script>
 	${extraScript}
 </body>
 </html>`;
