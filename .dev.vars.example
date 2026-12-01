@@ -1,0 +1,9 @@
+# Local development secrets (copy to .dev.vars; never commit .dev.vars)
+#
+# Option 1: Single admin API key (simple)
+# API_KEYS=sk_local_dev_change_me
+#
+# Option 2: Multi-agent JSON map (supports per-agent isolation & admin role)
+#   - role "admin": can list/edit/delete ALL artifacts (public + unlisted)
+#   - role "agent": can list/edit/delete its own artifacts + view public artifacts
+API_KEYS={"sk_dev_admin":{"agent":"admin","role":"admin"},"sk_dev_writer":{"agent":"writer-bot","role":"agent"}}

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Orbital Torus Knot — 3D Demo</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				overflow: hidden;
+				background: #070910;
+				font-family: system-ui, sans-serif;
+			}
+			#hud {
+				position: fixed;
+				bottom: 16px;
+				left: 16px;
+				padding: 8px 12px;
+				border-radius: 8px;
+				background: rgba(15, 20, 32, 0.72);
+				color: #cbd5e1;
+				font-size: 12px;
+				backdrop-filter: blur(8px);
+				border: 1px solid rgba(148, 163, 184, 0.2);
+			}
+		</style>
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "https://esm.sh/three@0.172.0",
+					"three/addons/": "https://esm.sh/three@0.172.0/examples/jsm/"
+				}
+			}
+		</script>
+	</head>
+	<body>
+		<div id="hud">Drag to orbit · Scroll to zoom · Sandboxed Three.js Artifact</div>
+		<script type="module">
+			import * as THREE from "three";
+			import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+			const scene = new THREE.Scene();
+			scene.fog = new THREE.FogExp2(0x070910, 0.045);
+
+			const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 100);
+			camera.position.set(0, 1.4, 5.2);
+
+			const renderer = new THREE.WebGLRenderer({ antialias: true });
+			renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+			renderer.setSize(innerWidth, innerHeight);
+			document.body.appendChild(renderer.domElement);
+
+			const controls = new OrbitControls(camera, renderer.domElement);
+			controls.enableDamping = true;
+
+			const knot = new THREE.Mesh(
+				new THREE.TorusKnotGeometry(1.15, 0.34, 220, 36),
+				new THREE.MeshStandardMaterial({ color: 0x60a5fa, metalness: 0.75, roughness: 0.18 }),
+			);
+			scene.add(knot);
+
+			const ring = new THREE.Mesh(
+				new THREE.TorusGeometry(2.3, 0.02, 16, 120),
+				new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.55 }),
+			);
+			ring.rotation.x = Math.PI / 2.6;
+			scene.add(ring);
+
+			const l1 = new THREE.PointLight(0x60a5fa, 24, 20);
+			l1.position.set(3, 3, 4);
+			const l2 = new THREE.PointLight(0xf472b6, 18, 20);
+			l2.position.set(-4, -2, 2);
+			scene.add(l1, l2, new THREE.AmbientLight(0x334155, 1.4));
+
+			addEventListener("resize", () => {
+				camera.aspect = innerWidth / innerHeight;
+				camera.updateProjectionMatrix();
+				renderer.setSize(innerWidth, innerHeight);
+			});
+
+			const clock = new THREE.Clock();
+			renderer.setAnimationLoop(() => {
+				const t = clock.getElapsedTime();
+				knot.rotation.x = t * 0.35;
+				knot.rotation.y = t * 0.55;
+				ring.rotation.z = -t * 0.25;
+				controls.update();
+				renderer.render(scene, camera);
+			});
+		</script>
+	</body>
+</html>

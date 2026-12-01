@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""
+artpub — Lightweight zero-dependency CLI for the Agent Artifacts service.
+
+Supports:
+  artpub config set --url https://art.hh.sb --key <API_KEY>
+  artpub whoami
+  artpub publish <file-or-dir> [--title ...] [--desc ...] [--public] [--tags a,b] [--type ...] [--entry ...] [--ttl HOURS] [--json]
+  artpub list [--visibility all|public|unlisted] [--type ...] [--tag ...] [--agent ...] [--q ...] [--limit N] [--json]
+  artpub get <id> [--json]
+  artpub edit <id> [--title ...] [--desc ...] [--visibility public|unlisted] [--tags ...] [--ttl HOURS] [--file <file-or-dir>] [--json]
+  artpub delete <id> [--yes] [--json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any
+
+CONFIG_PATH = Path.home() / ".config" / "artpub" / "config.json"
+IGNORED_NAMES = {".DS_Store", ".git", "node_modules", "__pycache__", ".venv", "Thumbs.db"}
+
+EXTRA_MIMES = {
+    ".md": "text/markdown; charset=utf-8",
+    ".markdown": "text/markdown; charset=utf-8",
+    ".glb": "model/gltf-binary",
+    ".gltf": "model/gltf+json",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+    ".mjs": "text/javascript; charset=utf-8",
+}
+
+
+def load_config() -> dict[str, str]:
+    cfg: dict[str, str] = {}
+    if CONFIG_PATH.exists():
+        try:
+            data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                cfg = {str(k): str(v) for k, v in data.items() if v is not None}
+        except Exception:
+            pass
+    if os.environ.get("ARTIFACTS_URL"):
+        cfg["url"] = os.environ["ARTIFACTS_URL"]
+    if os.environ.get("ARTIFACTS_API_KEY"):
+        cfg["key"] = os.environ["ARTIFACTS_API_KEY"]
+    return cfg
+
+
+def save_config(url: str | None, key: str | None) -> None:
+    existing = load_config()
+    if url is not None:
+        existing["url"] = url.rstrip("/")
+    if key is not None:
+        existing["key"] = key.strip()
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    os.chmod(CONFIG_PATH, 0o600)
+
+
+def resolve_connection(args: argparse.Namespace) -> tuple[str, str]:
+    cfg = load_config()
+    base_url = (getattr(args, "url", None) or cfg.get("url") or "").rstrip("/")
+    api_key = getattr(args, "key", None) or cfg.get("key") or ""
+    if not base_url:
+        sys.exit("Error: Missing service URL. Set ARTIFACTS_URL or run: artpub config set --url https://art.hh.sb")
+    return base_url, api_key
+
+
+def guess_mime(path: Path) -> str:
+    ext = path.suffix.lower()
+    if ext in EXTRA_MIMES:
+        return EXTRA_MIMES[ext]
+    guessed, _ = mimetypes.guess_type(str(path))
+    return guessed or "application/octet-stream"
+
+
+def collect_files(target: Path) -> list[tuple[str, Path]]:
+    if not target.exists():
+        sys.exit(f"Error: Path not found: {target}")
+    if target.is_file():
+        return [(target.name, target)]
+
+    collected: list[tuple[str, Path]] = []
+    for root, dirs, filenames in os.walk(target):
+        dirs[:] = [d for d in sorted(dirs) if d not in IGNORED_NAMES and not d.startswith(".")]
+        for fname in sorted(filenames):
+            if fname in IGNORED_NAMES or fname.startswith("."):
+                continue
+            full = Path(root) / fname
+            rel = full.relative_to(target).as_posix()
+            collected.append((rel, full))
+    if not collected:
+        sys.exit(f"Error: Directory contains no uploadable files: {target}")
+    return collected
+
+
+def build_multipart(
+    fields: list[tuple[str, str]],
+    files: list[tuple[str, Path]],
+) -> tuple[bytes, str]:
+    boundary = f"----artpub-{uuid.uuid4().hex}"
+    chunks: list[bytes] = []
+
+    for name, value in fields:
+        chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+        chunks.append(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"))
+        chunks.append(value.encode("utf-8"))
+        chunks.append(b"\r\n")
+
+    for rel_path, disk_path in files:
+        # Preserve relative bundle paths via parallel file_paths fields
+        chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+        chunks.append(b'Content-Disposition: form-data; name="file_paths"\r\n\r\n')
+        chunks.append(rel_path.encode("utf-8"))
+        chunks.append(b"\r\n")
+
+    for rel_path, disk_path in files:
+        mime = guess_mime(disk_path)
+        data = disk_path.read_bytes()
+        safe_name = rel_path.replace('"', "_")
+        chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+        chunks.append(
+            f'Content-Disposition: form-data; name="files"; filename="{safe_name}"\r\n'.encode("utf-8")
+        )
+        chunks.append(f"Content-Type: {mime}\r\n\r\n".encode("utf-8"))
+        chunks.append(data)
+        chunks.append(b"\r\n")
+
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
+def api_request(
+    method: str,
+    url: str,
+    api_key: str,
+    body: bytes | None = None,
+    content_type: str | None = None,
+) -> Any:
+    headers: dict[str, str] = {"Accept": "application/json", "User-Agent": "artpub/1.0"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    if content_type:
+        headers["Content-Type"] = content_type
+
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        err_text = e.read().decode("utf-8", errors="replace")
+        try:
+            err_json = json.loads(err_text)
+            msg = err_json.get("error") or err_text
+        except Exception:
+            msg = err_text
+        sys.exit(f"HTTP {e.code}: {msg}")
+    except urllib.error.URLError as e:
+        sys.exit(f"Network error: {e.reason}")
+
+
+def cmd_config(args: argparse.Namespace) -> None:
+    if args.config_action == "set":
+        save_config(args.url, args.key)
+        print(f"Saved config to {CONFIG_PATH}")
+    elif args.config_action == "show":
+        cfg = load_config()
+        masked = dict(cfg)
+        if masked.get("key"):
+            k = masked["key"]
+            masked["key"] = k[:6] + "..." + k[-4:] if len(k) > 12 else "***"
+        print(json.dumps(masked, indent=2))
+
+
+def cmd_whoami(args: argparse.Namespace) -> None:
+    base_url, api_key = resolve_connection(args)
+    if not api_key:
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+    data = api_request("GET", f"{base_url}/api/me", api_key)
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def cmd_publish(args: argparse.Namespace) -> None:
+    base_url, api_key = resolve_connection(args)
+    if not api_key:
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+
+    files = collect_files(Path(args.path))
+    fields: list[tuple[str, str]] = []
+    if args.title:
+        fields.append(("title", args.title))
+    if args.desc:
+        fields.append(("description", args.desc))
+    if args.type:
+        fields.append(("type", args.type))
+    if args.entry:
+        fields.append(("entry_file", args.entry))
+    if args.public:
+        fields.append(("visibility", "public"))
+    elif args.unlisted:
+        fields.append(("visibility", "unlisted"))
+    if args.tags:
+        fields.append(("tags", args.tags))
+    if args.agent:
+        fields.append(("agent", args.agent))
+    if args.ttl is not None:
+        fields.append(("ttl_hours", str(args.ttl)))
+
+    body, content_type = build_multipart(fields, files)
+    data = api_request("POST", f"{base_url}/api/artifacts", api_key, body, content_type)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print(f"Published: {data['url']}")
+        print(f"ID:        {data['id']}")
+        print(f"Raw:       {data['raw_url']}")
+        if data.get("sandbox_url"):
+            print(f"Sandbox:   {data['sandbox_url']}")
+
+
+def cmd_list(args: argparse.Namespace) -> None:
+    base_url, api_key = resolve_connection(args)
+    params: dict[str, str] = {"limit": str(args.limit), "offset": str(args.offset)}
+    if args.visibility:
+        params["visibility"] = args.visibility
+    if args.type:
+        params["type"] = args.type
+    if args.tag:
+        params["tag"] = args.tag
+    if args.agent:
+        params["agent"] = args.agent
+    if args.q:
+        params["q"] = args.q
+
+    qs = urllib.parse.urlencode(params)
+    data = api_request("GET", f"{base_url}/api/artifacts?{qs}", api_key)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return
+
+    items = data.get("items", [])
+    print(f"Total: {data.get('total', len(items))} (showing {len(items)})")
+    for item in items:
+        vis = "PUBLIC  " if item["visibility"] == "public" else "UNLISTED"
+        print(
+            f"  {item['id']}  [{vis}]  ({item['type']:8s})  {item['title']}  —  {item['url']}"
+        )
+
+
+def cmd_get(args: argparse.Namespace) -> None:
+    base_url, api_key = resolve_connection(args)
+    data = api_request("GET", f"{base_url}/api/artifacts/{urllib.parse.quote(args.id)}", api_key)
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def cmd_edit(args: argparse.Namespace) -> None:
+    base_url, api_key = resolve_connection(args)
+    if not api_key:
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+
+    endpoint = f"{base_url}/api/artifacts/{urllib.parse.quote(args.id)}"
+
+    if args.file:
+        # Full content replacement (PUT) keeping the same ID/URL
+        files = collect_files(Path(args.file))
+        fields: list[tuple[str, str]] = []
+        if args.title is not None:
+            fields.append(("title", args.title))
+        if args.desc is not None:
+            fields.append(("description", args.desc))
+        if args.visibility is not None:
+            fields.append(("visibility", args.visibility))
+        if args.tags is not None:
+            fields.append(("tags", args.tags))
+        if args.type is not None:
+            fields.append(("type", args.type))
+        if args.entry is not None:
+            fields.append(("entry_file", args.entry))
+        if args.ttl is not None:
+            fields.append(("ttl_hours", "" if args.ttl == "none" else args.ttl))
+        body, content_type = build_multipart(fields, files)
+        data = api_request("PUT", endpoint, api_key, body, content_type)
+    else:
+        # Metadata-only PATCH
+        payload: dict[str, Any] = {}
+        if args.title is not None:
+            payload["title"] = args.title
+        if args.desc is not None:
+            payload["description"] = args.desc
+        if args.visibility is not None:
+            payload["visibility"] = args.visibility
+        if args.tags is not None:
+            payload["tags"] = [t.strip() for t in args.tags.split(",") if t.strip()]
+        if args.type is not None:
+            payload["type"] = args.type
+        if args.entry is not None:
+            payload["entry_file"] = args.entry
+        if args.ttl is not None:
+            payload["ttl_hours"] = None if args.ttl == "none" else float(args.ttl)
+        if not payload:
+            sys.exit("Error: Nothing to edit. Pass --title, --desc, --visibility, --tags, --ttl, or --file.")
+        body = json.dumps(payload).encode("utf-8")
+        data = api_request("PATCH", endpoint, api_key, body, "application/json")
+
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print(f"Updated: {data['url']} (visibility={data['artifact']['visibility']})")
+
+
+def cmd_delete(args: argparse.Namespace) -> None:
+    base_url, api_key = resolve_connection(args)
+    if not api_key:
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+    if not args.yes:
+        ans = input(f"Delete artifact {args.id}? [y/N] ").strip().lower()
+        if ans not in {"y", "yes"}:
+            print("Aborted.")
+            return
+    data = api_request("DELETE", f"{base_url}/api/artifacts/{urllib.parse.quote(args.id)}", api_key)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print(f"Deleted: {args.id}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="artpub", description="Publish and manage AI agent artifacts")
+    parser.add_argument("--url", help="Override ARTIFACTS_URL")
+    parser.add_argument("--key", help="Override ARTIFACTS_API_KEY")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # config
+    p_cfg = sub.add_parser("config", help="Save or view default URL and API key")
+    cfg_sub = p_cfg.add_subparsers(dest="config_action", required=True)
+    p_cfg_set = cfg_sub.add_parser("set", help="Save default URL/key")
+    p_cfg_set.add_argument("--url", dest="url")
+    p_cfg_set.add_argument("--key", dest="key")
+    cfg_sub.add_parser("show", help="Show saved config")
+    p_cfg.set_defaults(func=cmd_config)
+
+    # whoami
+    p_me = sub.add_parser("whoami", help="Verify API key and permissions")
+    p_me.set_defaults(func=cmd_whoami)
+
+    # publish
+    p_pub = sub.add_parser("publish", help="Upload a file or directory as a public/unlisted artifact")
+    p_pub.add_argument("path", help="File or directory to upload")
+    p_pub.add_argument("--title", help="Artifact title")
+    p_pub.add_argument("--desc", help="Short description")
+    p_pub.add_argument("--type", choices=["markdown", "html", "image", "model3d", "bundle"])
+    p_pub.add_argument("--entry", help="Entry file inside a multi-file directory")
+    vis_group = p_pub.add_mutually_exclusive_group()
+    vis_group.add_argument("--public", action="store_true", help="List in public gallery")
+    vis_group.add_argument("--unlisted", action="store_true", help="Unlisted link only (default)")
+    p_pub.add_argument("--tags", help="Comma-separated tags (e.g. 3d,threejs)")
+    p_pub.add_argument("--agent", help="Agent name (admin key only)")
+    p_pub.add_argument("--ttl", type=float, help="Auto-expire after N hours")
+    p_pub.add_argument("--json", action="store_true", help="Output raw JSON")
+    p_pub.set_defaults(func=cmd_publish)
+
+    # list
+    p_ls = sub.add_parser("list", help="List artifacts (includes unlisted when authenticated)")
+    p_ls.add_argument("--visibility", choices=["all", "public", "unlisted"])
+    p_ls.add_argument("--type", choices=["markdown", "html", "image", "model3d", "bundle"])
+    p_ls.add_argument("--tag")
+    p_ls.add_argument("--agent")
+    p_ls.add_argument("--q", help="Search query")
+    p_ls.add_argument("--limit", type=int, default=30)
+    p_ls.add_argument("--offset", type=int, default=0)
+    p_ls.add_argument("--json", action="store_true")
+    p_ls.set_defaults(func=cmd_list)
+
+    # get
+    p_get = sub.add_parser("get", help="Get artifact metadata by ID")
+    p_get.add_argument("id")
+    p_get.add_argument("--json", action="store_true")
+    p_get.set_defaults(func=cmd_get)
+
+    # edit
+    p_edit = sub.add_parser("edit", help="Edit artifact metadata or replace its files in-place")
+    p_edit.add_argument("id")
+    p_edit.add_argument("--title")
+    p_edit.add_argument("--desc")
+    p_edit.add_argument("--visibility", choices=["public", "unlisted"])
+    p_edit.add_argument("--tags", help="Comma-separated tags (replaces existing tags)")
+    p_edit.add_argument("--type", choices=["markdown", "html", "image", "model3d", "bundle"])
+    p_edit.add_argument("--entry")
+    p_edit.add_argument("--ttl", help="Hours until expiry, or 'none' to clear")
+    p_edit.add_argument("--file", help="Replace artifact content with this file or directory")
+    p_edit.add_argument("--json", action="store_true")
+    p_edit.set_defaults(func=cmd_edit)
+
+    # delete
+    p_del = sub.add_parser("delete", help="Delete an artifact permanently")
+    p_del.add_argument("id")
+    p_del.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
+    p_del.add_argument("--json", action="store_true")
+    p_del.set_defaults(func=cmd_delete)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

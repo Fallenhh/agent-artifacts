@@ -1,0 +1,257 @@
+import { env, SELF } from "cloudflare:test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import migrationSql from "../migrations/0001_init.sql?raw";
+
+const ADMIN_HEADERS = { Authorization: "Bearer sk_dev_admin" };
+const WRITER_HEADERS = { Authorization: "Bearer sk_dev_writer" };
+
+async function runSchema(): Promise<void> {
+	const statements = migrationSql
+		.split(";")
+		.map((s) => s.trim())
+		.filter(Boolean);
+	for (const stmt of statements) {
+		await env.DB.prepare(stmt).run();
+	}
+}
+
+beforeAll(async () => {
+	await runSchema();
+});
+
+describe("Agent Artifacts Worker", () => {
+	it("responds on /health and public gallery /", async () => {
+		const health = await SELF.fetch("https://art.hh.sb/health");
+		expect(health.status).toBe(200);
+		expect(await health.json()).toEqual({ ok: true, service: "agent-artifacts" });
+
+		const home = await SELF.fetch("https://art.hh.sb/");
+		expect(home.status).toBe(200);
+		expect(await home.text()).toContain("Agent Artifacts");
+	});
+
+	it("authenticates API keys and reports permissions via /api/me", async () => {
+		const unauth = await SELF.fetch("https://art.hh.sb/api/me");
+		expect(unauth.status).toBe(401);
+
+		const bad = await SELF.fetch("https://art.hh.sb/api/me", {
+			headers: { Authorization: "Bearer wrong_key" },
+		});
+		expect(bad.status).toBe(401);
+
+		const adminMe = await SELF.fetch("https://art.hh.sb/api/me", { headers: ADMIN_HEADERS });
+		expect(adminMe.status).toBe(200);
+		expect(await adminMe.json()).toMatchObject({
+			authenticated: true,
+			agent: "admin",
+			role: "admin",
+			permissions: { publish: true, list: "all", edit: "all", delete: "all" },
+		});
+
+		const writerMe = await SELF.fetch("https://art.hh.sb/api/me", { headers: WRITER_HEADERS });
+		expect(writerMe.status).toBe(200);
+		expect(await writerMe.json()).toMatchObject({
+			authenticated: true,
+			agent: "writer-bot",
+			role: "agent",
+			permissions: { publish: true, list: "own", edit: "own", delete: "own" },
+		});
+	});
+
+	it("supports full publish -> list -> edit -> replace -> delete lifecycle and visibility rules", async () => {
+		// 1. Writer publishes an UNLISTED markdown writing
+		const createRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...WRITER_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Draft Note",
+				description: "Secret draft",
+				visibility: "unlisted",
+				tags: ["writing", "notes"],
+				filename: "note.md",
+				content: "# Hello\n\nThis is a draft.",
+			}),
+		});
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as { id: string; url: string; raw_url: string };
+		expect(created.id).toHaveLength(10);
+		expect(created.url).toBe(`https://art.hh.sb/a/${created.id}`);
+
+		// 2. Unlisted artifact is accessible via direct URL with noindex headers
+		const viewRes = await SELF.fetch(created.url);
+		expect(viewRes.status).toBe(200);
+		expect(viewRes.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+		const viewHtml = await viewRes.text();
+		expect(viewHtml).toContain("noindex, nofollow");
+		expect(viewHtml).toContain("Draft Note");
+
+		// 3. Unauthenticated list does NOT include unlisted artifact
+		const anonList = (await (await SELF.fetch("https://art.hh.sb/api/artifacts")).json()) as {
+			items: Array<{ id: string }>;
+		};
+		expect(anonList.items.some((i) => i.id === created.id)).toBe(false);
+
+		// 4. Authenticated writer list DOES include its unlisted artifact
+		const writerList = (await (
+			await SELF.fetch("https://art.hh.sb/api/artifacts", { headers: WRITER_HEADERS })
+		).json()) as { items: Array<{ id: string; visibility: string }> };
+		expect(writerList.items.some((i) => i.id === created.id && i.visibility === "unlisted")).toBe(
+			true,
+		);
+
+		// 5. PATCH metadata to promote to public + rename
+		const patchRes = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "PATCH",
+			headers: { ...WRITER_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Published Report",
+				visibility: "public",
+				tags: ["featured"],
+			}),
+		});
+		expect(patchRes.status).toBe(200);
+		const patched = (await patchRes.json()) as {
+			artifact: { title: string; visibility: string; tags: string[] };
+		};
+		expect(patched.artifact.title).toBe("Published Report");
+		expect(patched.artifact.visibility).toBe("public");
+		expect(patched.artifact.tags).toEqual(["featured"]);
+
+		// Now visible in public gallery & anonymous list
+		const anonListAfter = (await (await SELF.fetch("https://art.hh.sb/api/artifacts")).json()) as {
+			items: Array<{ id: string }>;
+		};
+		expect(anonListAfter.items.some((i) => i.id === created.id)).toBe(true);
+
+		// 6. PUT replaces content in-place keeping the same ID and cleans up old R2 key
+		const putRes = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "PUT",
+			headers: { ...WRITER_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				filename: "v2.md",
+				content: "# Version 2\nUpdated body.",
+			}),
+		});
+		expect(putRes.status).toBe(200);
+		const rawV2 = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/v2.md`);
+		expect(rawV2.status).toBe(200);
+		expect(await rawV2.text()).toContain("Version 2");
+		const oldKeyRes = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/note.md`);
+		expect(oldKeyRes.status).toBe(404);
+
+		// 7. DELETE removes artifact from D1 and R2
+		const delRes = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: WRITER_HEADERS,
+		});
+		expect(delRes.status).toBe(200);
+		expect((await SELF.fetch(`https://art.hh.sb/a/${created.id}`)).status).toBe(404);
+		expect((await SELF.fetch(`https://art.hh.sb/raw/${created.id}/v2.md`)).status).toBe(404);
+	});
+
+	it("enforces agent ownership boundaries and admin override", async () => {
+		// Admin creates an artifact owned by admin
+		const adminCreated = (await (
+			await SELF.fetch("https://art.hh.sb/api/artifacts", {
+				method: "POST",
+				headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					title: "Admin Only",
+					visibility: "unlisted",
+					filename: "admin.md",
+					content: "admin doc",
+				}),
+			})
+		).json()) as { id: string };
+
+		// Writer-bot cannot edit or delete admin's artifact
+		const writerEdit = await SELF.fetch(`https://art.hh.sb/api/artifacts/${adminCreated.id}`, {
+			method: "PATCH",
+			headers: { ...WRITER_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({ title: "Hijacked" }),
+		});
+		expect(writerEdit.status).toBe(403);
+
+		const writerDel = await SELF.fetch(`https://art.hh.sb/api/artifacts/${adminCreated.id}`, {
+			method: "DELETE",
+			headers: WRITER_HEADERS,
+		});
+		expect(writerDel.status).toBe(403);
+
+		// Writer-bot's list does not include admin's unlisted artifact
+		const writerList = (await (
+			await SELF.fetch("https://art.hh.sb/api/artifacts", { headers: WRITER_HEADERS })
+		).json()) as { items: Array<{ id: string }> };
+		expect(writerList.items.some((i) => i.id === adminCreated.id)).toBe(false);
+
+		// Admin cleans it up
+		const adminDel = await SELF.fetch(`https://art.hh.sb/api/artifacts/${adminCreated.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
+		expect(adminDel.status).toBe(200);
+	});
+
+	it("sandboxes HTML/3D scenes strictly and blocks path traversal", async () => {
+		const htmlRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "3D Torus",
+				files: [
+					{
+						path: "index.html",
+						content: "<!doctype html><html><body><canvas></canvas></body></html>",
+					},
+					{
+						path: "textures/grid.json",
+						content: '{"ok":true}',
+					},
+				],
+			}),
+		});
+		expect(htmlRes.status).toBe(201);
+		const created = (await htmlRes.json()) as {
+			id: string;
+			sandbox_url: string;
+			artifact: { type: string; file_count: number };
+		};
+		expect(created.artifact.type).toBe("html");
+		expect(created.artifact.file_count).toBe(2);
+
+		// /sandbox/:id/ serves HTML with strict sandbox CSP + CORS
+		const sandboxResp = await SELF.fetch(created.sandbox_url);
+		expect(sandboxResp.status).toBe(200);
+		expect(sandboxResp.headers.get("Content-Security-Policy")).toContain("sandbox allow-scripts");
+		expect(sandboxResp.headers.get("Access-Control-Allow-Origin")).toBe("*");
+
+		// Sibling asset works in sandbox with CORS
+		const assetResp = await SELF.fetch(
+			`https://art.hh.sb/sandbox/${created.id}/textures/grid.json`,
+		);
+		expect(assetResp.status).toBe(200);
+		expect(await assetResp.json()).toEqual({ ok: true });
+
+		// /raw/ forces attachment & sandbox on HTML so it never executes on main origin
+		const rawHtmlResp = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/index.html`);
+		expect(rawHtmlResp.status).toBe(200);
+		expect(rawHtmlResp.headers.get("Content-Disposition")).toContain("attachment");
+		expect(rawHtmlResp.headers.get("Content-Security-Policy")).toBe("sandbox");
+
+		// Path traversal in upload rejected
+		const badUpload = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				files: [{ path: "../escape.txt", content: "bad" }],
+			}),
+		});
+		expect(badUpload.status).toBe(400);
+
+		// Cleanup
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
+	});
+});
