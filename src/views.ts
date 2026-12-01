@@ -725,8 +725,8 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.left-toc {
 			position: fixed;
 			top: 72px;
-			left: max(20px, calc(50% - 575px));
-			width: 200px;
+			left: max(24px, calc(50% - 615px));
+			width: 190px;
 			max-height: calc(100vh - 112px);
 			overflow-y: auto;
 			scrollbar-width: none;
@@ -746,12 +746,12 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.left-toc a:hover { color: var(--ink); text-decoration: none; }
 		.left-toc a.active { color: var(--ink-strong); font-weight: 500; }
 		.left-toc a.toc-sub { padding-left: 12px; font-size: 12px; }
-		@media (max-width: 1260px) { .left-toc { display: none; } }
+		@media (max-width: 1300px) { .left-toc { display: none; } }
 
 		.prose-wrap {
-			max-width: 680px;
+			max-width: 740px;
 			margin: 0 auto;
-			padding: 64px 22px 112px;
+			padding: 64px 24px 112px;
 		}
 		@media (max-width: 640px) {
 			.prose-wrap { padding: 36px 18px 80px; }
@@ -856,18 +856,18 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.markdown-body img {
 			display: block;
 			max-width: 100%;
+			width: auto;
 			height: auto;
 			margin: 0 auto 10px;
 		}
 		.markdown-body p.figure-block {
-			width: min(calc(100vw - 2.5rem), 52rem);
-			margin: 2.2rem 0 2.2rem 50%;
-			transform: translateX(-50%);
+			width: 100%;
+			max-width: 100%;
+			margin: 2rem 0;
 			text-align: center;
 		}
 		.markdown-body p.figure-block em {
 			display: block;
-			max-width: 680px;
 			margin: 10px auto 0;
 			font-family: var(--font-sans);
 			font-style: normal;
@@ -877,12 +877,12 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			text-align: left;
 		}
 
-		/* TML-inspired wide breakout academic booktabs tables */
+		/* TML-inspired academic booktabs tables aligned to the prose column */
 		.markdown-body .table-wrap {
 			position: relative;
-			width: min(calc(100vw - 2.5rem), 56rem);
-			margin: 1.6rem 0 2.2rem 50%;
-			transform: translateX(-50%);
+			width: 100%;
+			max-width: 100%;
+			margin: 1.5rem 0 2rem;
 			overflow-x: auto;
 			background: var(--bg);
 			scrollbar-width: thin;
