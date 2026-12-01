@@ -463,6 +463,38 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				const container = document.getElementById("md-view");
 				container.innerHTML = renderedHtml;
 
+				// Unwrap display math blocks from <p> into clean .math-block containers
+				// and gently fit slightly-wide equations so they don't show awkward scrollbars
+				container.querySelectorAll("p").forEach((p) => {
+					const onlyChild = p.children.length === 1 && p.children[0].classList.contains("katex-display");
+					const hasOnlyMathText = p.textContent.trim() === p.children[0]?.textContent.trim();
+					if (onlyChild && hasOnlyMathText) {
+						const block = document.createElement("div");
+						block.className = "math-block";
+						block.appendChild(p.children[0]);
+						p.replaceWith(block);
+					}
+				});
+
+				const fitMathBlocks = () => {
+					container.querySelectorAll(".math-block").forEach((block) => {
+						const kd = block.querySelector(".katex-display > .katex");
+						if (!kd) return;
+						kd.style.fontSize = "";
+						const avail = block.clientWidth - 36;
+						const needed = kd.scrollWidth;
+						if (avail > 0 && needed > avail) {
+							const ratio = Math.max(0.76, avail / needed);
+							kd.style.fontSize = (1.1 * ratio).toFixed(3) + "em";
+						}
+					});
+				};
+				requestAnimationFrame(fitMathBlocks);
+				if (document.fonts && document.fonts.ready) {
+					document.fonts.ready.then(fitMathBlocks);
+				}
+				window.addEventListener("resize", fitMathBlocks);
+
 				// Promote figure paragraphs (img + optional caption) into wide breakout figures
 				container.querySelectorAll("p").forEach((p) => {
 					const img = p.querySelector(":scope > img");
@@ -955,10 +987,44 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			text-underline-offset: 3px;
 			text-decoration-thickness: 1.25px;
 		}
+		/* Refined KaTeX typography matched optically to Iowan Old Style */
+		.markdown-body .katex {
+			font-size: 1.03em;
+			color: #141414;
+			-webkit-font-smoothing: auto;
+			font-variant-numeric: normal;
+		}
+		.markdown-body .katex .mord.text,
+		.markdown-body .katex .cjk_fallback {
+			font-family: var(--font-serif);
+			font-size: 0.94em;
+		}
+		.markdown-body table .katex {
+			font-size: 0.98em;
+		}
+		.markdown-body .math-block {
+			margin: 1.65rem 0;
+			padding: 18px 20px;
+			background: #fafaf8;
+			border: 1px solid rgba(40, 40, 40, 0.07);
+			border-radius: 8px;
+			overflow-x: auto;
+			overflow-y: visible;
+			text-align: center;
+			scrollbar-width: thin;
+		}
+		.markdown-body .math-block .katex-display {
+			margin: 0;
+			padding: 2px 0;
+			overflow: visible;
+		}
+		.markdown-body .math-block .katex-display > .katex {
+			font-size: 1.1em;
+		}
 		.markdown-body .katex-display {
 			overflow-x: auto;
-			overflow-y: hidden;
-			padding: 6px 0;
+			overflow-y: visible;
+			padding: 8px 0;
 			margin: 1.4rem 0;
 		}
 		.mermaid-box { display: flex; justify-content: center; margin: 1.8rem 0; overflow-x: auto; }
