@@ -551,40 +551,23 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 						});
 					}
 
-					const applySticky = () => {
+					const applyScrollState = () => {
 						const isOverflow = tbl.scrollWidth > wrap.clientWidth + 2;
 						wrap.classList.toggle("is-scrollable", isOverflow);
 						tbl.classList.toggle("is-wide", isOverflow || colCount >= 7);
-						if (!isOverflow) {
-							tbl.querySelectorAll(".sticky-c1, .sticky-c2").forEach((el) => {
-								el.classList.remove("sticky-c1", "sticky-c2", "sticky-edge");
-								el.style.left = "";
-							});
-							return;
-						}
+						// Only pin column 1 (pure left: 0, zero pixel-offset gap) on non-grouped wide tables
 						const firstHeader = tbl.querySelector("thead th:first-child");
-						const secondHeader = tbl.querySelector("thead th:nth-child(2)");
-						const w1 = firstHeader ? Math.ceil(firstHeader.getBoundingClientRect().width) : 0;
-						const w2 = secondHeader ? Math.ceil(secondHeader.getBoundingClientRect().width) : 0;
-						const canPinTwo = hasBlankLead && w1 > 0 && w1 + w2 < wrap.clientWidth * 0.42;
-						const canPinOne = w1 > 0 && w1 < wrap.clientWidth * 0.35;
-
-						tbl.querySelectorAll("tr").forEach((tr) => {
-							const c1 = tr.children[0];
-							const c2 = tr.children[1];
-							if (c1 && (canPinOne || canPinTwo)) {
-								c1.classList.add("sticky-c1");
-								c1.style.left = "0px";
-								c1.classList.toggle("sticky-edge", !canPinTwo);
-							}
-							if (c2 && canPinTwo) {
-								c2.classList.add("sticky-c2", "sticky-edge");
-								c2.style.left = w1 + "px";
-							}
-						});
+						const w1 = firstHeader ? firstHeader.getBoundingClientRect().width : 0;
+						const pinFirst = isOverflow && !hasBlankLead && w1 > 0 && w1 < wrap.clientWidth * 0.36;
+						tbl.classList.toggle("pin-first", pinFirst);
 					};
-					requestAnimationFrame(applySticky);
-					window.addEventListener("resize", applySticky);
+					requestAnimationFrame(applyScrollState);
+					if (document.fonts && document.fonts.ready) {
+						document.fonts.ready.then(applyScrollState);
+					}
+					if (typeof ResizeObserver !== "undefined") {
+						new ResizeObserver(applyScrollState).observe(wrap);
+					}
 				});
 
 				// Render Mermaid diagrams in crisp light editorial theme
@@ -940,33 +923,31 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.markdown-body td.nowrap {
 			white-space: nowrap;
 		}
-		.markdown-body th.sticky-c1,
-		.markdown-body td.sticky-c1,
-		.markdown-body th.sticky-c2,
-		.markdown-body td.sticky-c2 {
+		.markdown-body table.is-wide th,
+		.markdown-body table.is-wide td {
+			padding: 8px 10px;
+			font-size: 12.5px;
+		}
+		.markdown-body table.pin-first th:first-child,
+		.markdown-body table.pin-first td:first-child {
 			position: sticky;
+			left: 0;
 			z-index: 2;
-			background: var(--bg);
+			background: #ffffff;
+			box-shadow: 1px 0 0 var(--rule), 6px 0 10px -6px rgba(0, 0, 0, 0.1);
 		}
-		.markdown-body thead th.sticky-c1,
-		.markdown-body thead th.sticky-c2 {
+		.markdown-body table.pin-first thead th:first-child {
 			z-index: 3;
-			background: var(--bg);
+			background: #ffffff;
 		}
-		.markdown-body tbody tr.highlight-row td.sticky-c1,
-		.markdown-body tbody tr.highlight-row td.sticky-c2 {
+		.markdown-body table.pin-first tbody tr.highlight-row td:first-child {
 			background: #f0f5fb;
 		}
-		.markdown-body tbody tr:hover td.sticky-c1,
-		.markdown-body tbody tr:hover td.sticky-c2 {
-			background: var(--surface);
+		.markdown-body table.pin-first tbody tr:hover td:first-child {
+			background: #f3f3f2;
 		}
-		.markdown-body tbody tr.highlight-row:hover td.sticky-c1,
-		.markdown-body tbody tr.highlight-row:hover td.sticky-c2 {
+		.markdown-body table.pin-first tbody tr.highlight-row:hover td:first-child {
 			background: #e5eef9;
-		}
-		.markdown-body .sticky-edge {
-			box-shadow: 1px 0 0 var(--rule), 6px 0 10px -6px rgba(0, 0, 0, 0.12);
 		}
 		.markdown-body table u {
 			text-decoration: underline;
