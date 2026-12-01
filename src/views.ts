@@ -1,107 +1,82 @@
 import type { ArtifactDTO } from "./types.ts";
 import { escapeHtml, formatBytes } from "./utils.ts";
 
+const GOOGLE_FONTS = `
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600&display=swap">
+`;
+
 const BASE_STYLES = `
 :root {
-	color-scheme: dark light;
-	--bg: #0b0d12;
-	--surface: #131720;
-	--surface-2: #1b2130;
-	--border: #262f42;
-	--text: #e6ebf5;
-	--muted: #8f9bb3;
-	--accent: #6ea8fe;
-	--accent-soft: rgba(110, 168, 254, 0.14);
-	--radius: 12px;
-	--mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-	--sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-}
-@media (prefers-color-scheme: light) {
-	:root {
-		--bg: #f6f8fb;
-		--surface: #ffffff;
-		--surface-2: #eef2f7;
-		--border: #dce3ee;
-		--text: #151b26;
-		--muted: #5c6880;
-		--accent: #2563eb;
-		--accent-soft: rgba(37, 99, 235, 0.1);
-	}
+	color-scheme: light;
+	--bg: #ffffff;
+	--surface: #f3f3f2;
+	--surface-hover: #eaeae8;
+	--ink: #282828;
+	--ink-strong: #000000;
+	--ink-secondary: #504945;
+	--muted: #676767;
+	--subtle: #969696;
+	--rule: rgba(40, 40, 40, 0.14);
+	--rule-light: rgba(40, 40, 40, 0.08);
+	--rule-strong: #282828;
+	--accent: #0155bf;
+	--accent-soft: rgba(1, 85, 191, 0.06);
+	--accent-tint: rgba(1, 85, 191, 0.11);
+	--mark-bg: rgba(255, 206, 82, 0.28);
+	--font-serif: "Iowan Old Style", "Iowan Old Style BT", "Newsreader", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+	--font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 * { box-sizing: border-box; }
+html {
+	scroll-behavior: smooth;
+	scrollbar-width: thin;
+	scrollbar-color: var(--subtle) var(--bg);
+}
 html, body {
 	margin: 0;
 	padding: 0;
 	background: var(--bg);
-	color: var(--text);
-	font-family: var(--sans);
-	line-height: 1.6;
+	color: var(--ink);
+	font-family: var(--font-serif);
+	font-size: 17px;
+	line-height: 1.72;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
 }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 12px 20px;
-	background: color-mix(in srgb, var(--surface) 90%, transparent);
-	backdrop-filter: blur(12px);
-	border-bottom: 1px solid var(--border);
+::selection { background: rgba(0, 0, 0, 0.12); }
+a {
+	color: var(--accent);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, var(--accent) 32%, transparent);
+	text-underline-offset: 3px;
+	text-decoration-thickness: 1px;
+	transition: color 0.18s ease, text-decoration-color 0.18s ease;
 }
-.brand {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	font-weight: 700;
-	color: var(--text);
-	font-size: 15px;
-	letter-spacing: -0.01em;
+a:hover {
+	color: var(--ink-strong);
+	text-decoration-color: color-mix(in srgb, var(--ink-strong) 45%, transparent);
 }
-.brand:hover { text-decoration: none; }
-.brand-dot {
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	background: linear-gradient(135deg, #60a5fa, #a78bfa);
-}
-.pill {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 2px 9px;
-	border-radius: 999px;
-	font-size: 12px;
-	font-weight: 500;
-	background: var(--surface-2);
-	border: 1px solid var(--border);
-	color: var(--muted);
-}
-.pill.type-markdown { color: #60a5fa; border-color: rgba(96,165,250,0.35); background: rgba(96,165,250,0.1); }
-.pill.type-html { color: #c084fc; border-color: rgba(192,132,252,0.35); background: rgba(192,132,252,0.1); }
-.pill.type-image { color: #34d399; border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.1); }
-.pill.type-model3d { color: #fbbf24; border-color: rgba(251,191,36,0.35); background: rgba(251,191,36,0.1); }
-.pill.type-bundle { color: #f472b6; border-color: rgba(244,114,182,0.35); background: rgba(244,114,182,0.1); }
 .btn {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 6px 12px;
-	border-radius: 8px;
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	color: var(--text);
+	padding: 6px 13px;
+	border-radius: 6px;
+	border: 1px solid var(--rule);
+	background: var(--bg);
+	color: var(--ink);
+	font-family: var(--font-sans);
 	font-size: 13px;
 	font-weight: 500;
+	text-decoration: none;
 	cursor: pointer;
 	transition: border-color 0.15s, background 0.15s;
 }
-.btn:hover { border-color: var(--accent); text-decoration: none; }
-.btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.container { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px; }
+.btn:hover { background: var(--surface); border-color: var(--muted); color: var(--ink-strong); }
+.muted { color: var(--muted); }
 `;
 
 function typeLabel(type: ArtifactDTO["type"]): string {
@@ -120,7 +95,14 @@ function typeLabel(type: ArtifactDTO["type"]): string {
 }
 
 function formatDate(iso: string): string {
-	return iso.slice(0, 16).replace("T", " ") + " UTC";
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+	return d.toLocaleDateString("en-US", {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+		timeZone: "UTC",
+	});
 }
 
 export function renderGalleryPage(
@@ -152,30 +134,27 @@ export function renderGalleryPage(
 		})
 		.join("");
 
-	const cardsHtml =
+	const listHtml =
 		items.length === 0
 			? `<div class="empty">
 				<div class="empty-title">No public artifacts yet</div>
-				<p>Publish your first artifact with <code>artpub file.md --public</code> or via <code>POST /api/artifacts</code>.</p>
+				<p>Publish your first artifact with <code>artpub publish file.md --public</code>.</p>
 			</div>`
-			: `<div class="grid">${items
+			: `<div class="entries">${items
 					.map((item) => {
-						const preview =
+						const thumb =
 							item.type === "image"
-								? `<div class="card-thumb"><img src="${escapeHtml(item.raw_url)}" alt="${escapeHtml(item.title)}" loading="lazy"></div>`
+								? `<div class="entry-thumb"><img src="${escapeHtml(item.raw_url)}" alt="${escapeHtml(item.title)}" loading="lazy"></div>`
 								: "";
-						return `<a class="card" href="${escapeHtml(item.url)}">
-							${preview}
-							<div class="card-body">
-								<div class="card-head">
-									<span class="pill type-${item.type}">${typeLabel(item.type)}</span>
-									<span class="muted">${formatBytes(item.total_bytes)}</span>
-								</div>
-								<h3 class="card-title">${escapeHtml(item.title)}</h3>
-								<div class="card-foot">
-									<span>${escapeHtml(item.agent)}</span>
-									<span>${formatDate(item.updated_at)}</span>
-								</div>
+						return `<a class="entry" href="${escapeHtml(item.url)}">
+							<div class="entry-meta">
+								<time>${formatDate(item.updated_at)}</time>
+								<span class="entry-type">${typeLabel(item.type)}</span>
+								<span class="entry-size">${formatBytes(item.total_bytes)}</span>
+							</div>
+							<div class="entry-main">
+								<h2 class="entry-title">${escapeHtml(item.title)}</h2>
+								${thumb}
 							</div>
 						</a>`;
 					})
@@ -187,53 +166,108 @@ export function renderGalleryPage(
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>${safeTitle}</title>
+	${GOOGLE_FONTS}
 	<style>
 		${BASE_STYLES}
-		.hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
-		.hero h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
-		.hero p { margin: 0; color: var(--muted); font-size: 14px; }
-		.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
-		.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+		.container { max-width: 780px; margin: 0 auto; padding: 64px 24px 96px; }
+		.hero { margin-bottom: 32px; }
+		.hero h1 {
+			margin: 0;
+			font-family: var(--font-serif);
+			font-size: clamp(2rem, 4vw, 2.5rem);
+			font-weight: 400;
+			letter-spacing: -0.02em;
+			color: var(--ink-strong);
+		}
+		.hero h1 a { color: inherit; text-decoration: none; }
+		.controls {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 14px;
+			padding-bottom: 14px;
+			margin-bottom: 8px;
+			border-bottom: 1px solid var(--rule-strong);
+			font-family: var(--font-sans);
+		}
+		.tabs { display: flex; gap: 18px; flex-wrap: wrap; }
 		.tab {
-			padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500;
-			color: var(--muted); border: 1px solid var(--border); background: var(--surface);
+			font-size: 13.5px;
+			font-weight: 500;
+			color: var(--muted);
+			text-decoration: none;
+			padding-bottom: 4px;
+			border-bottom: 1.5px solid transparent;
 		}
-		.tab:hover { color: var(--text); text-decoration: none; border-color: var(--accent); }
-		.tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
-		.search-form { display: flex; gap: 8px; }
+		.tab:hover { color: var(--ink-strong); }
+		.tab.active { color: var(--ink-strong); border-bottom-color: var(--ink-strong); }
+		.search-form { display: flex; gap: 8px; align-items: center; }
 		.search-input {
-			padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
-			background: var(--surface); color: var(--text); font-size: 13px; min-width: 220px;
+			padding: 6px 11px;
+			border-radius: 6px;
+			border: 1px solid var(--rule);
+			background: var(--surface);
+			color: var(--ink);
+			font-family: var(--font-sans);
+			font-size: 13px;
+			min-width: 190px;
+			outline: none;
 		}
-		.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
-		.card {
-			display: flex; flex-direction: column; overflow: hidden;
-			background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-			color: var(--text); transition: transform 0.15s, border-color 0.15s;
+		.search-input:focus { background: var(--bg); border-color: var(--muted); }
+		.entries { display: flex; flex-direction: column; }
+		.entry {
+			display: grid;
+			grid-template-columns: 150px 1fr;
+			gap: 16px 24px;
+			padding: 22px 6px;
+			border-bottom: 1px solid var(--rule);
+			text-decoration: none;
+			color: inherit;
+			transition: background 0.15s ease;
 		}
-		.card:hover { transform: translateY(-2px); border-color: var(--accent); text-decoration: none; }
-		.card-thumb { height: 160px; background: var(--surface-2); overflow: hidden; display: flex; align-items: center; justify-content: center; }
-		.card-thumb img { width: 100%; height: 100%; object-fit: cover; }
-		.card-body { padding: 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-		.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-		.card-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; }
-		.card-desc { margin: 0; font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-		.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-		.tag { font-size: 11px; color: var(--muted); background: var(--surface-2); padding: 2px 7px; border-radius: 6px; }
-		.card-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-		.muted { color: var(--muted); }
+		.entry:hover { background: var(--surface); color: inherit; }
+		@media (max-width: 640px) {
+			.container { padding: 40px 18px 72px; }
+			.entry { grid-template-columns: 1fr; gap: 6px; }
+		}
+		.entry-meta {
+			display: flex;
+			flex-direction: column;
+			gap: 3px;
+			font-family: var(--font-sans);
+			font-size: 13px;
+			color: var(--muted);
+			padding-top: 3px;
+		}
+		.entry-type { color: var(--accent); font-weight: 500; font-size: 12px; }
+		.entry-size { color: var(--subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
+		.entry-title {
+			margin: 0;
+			font-family: var(--font-serif);
+			font-size: 20px;
+			font-weight: 400;
+			line-height: 1.35;
+			color: var(--ink-strong);
+		}
+		.entry:hover .entry-title { color: var(--accent); }
+		.entry-thumb { margin-top: 12px; max-width: 320px; border-radius: 6px; overflow: hidden; border: 1px solid var(--rule); }
+		.entry-thumb img { display: block; width: 100%; height: auto; }
 		.empty {
-			text-align: center; padding: 64px 20px; background: var(--surface);
-			border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted);
+			text-align: center;
+			padding: 64px 20px;
+			color: var(--muted);
+			font-family: var(--font-sans);
+			font-size: 14px;
 		}
-		.empty-title { font-size: 17px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
-		code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
+		.empty-title { font-family: var(--font-serif); font-size: 20px; color: var(--ink-strong); margin-bottom: 8px; }
+		code { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface); padding: 2px 6px; border-radius: 4px; }
 	</style>
 </head>
 <body>
 	<main class="container">
 		<section class="hero">
-			<h1><a class="brand" href="/" style="font-size:26px"><span class="brand-dot"></span>${safeTitle}</a></h1>
+			<h1><a href="/">${safeTitle}</a></h1>
 		</section>
 		<section class="controls">
 			<nav class="tabs">${tabsHtml}</nav>
@@ -243,7 +277,7 @@ export function renderGalleryPage(
 				<button class="btn" type="submit">Search</button>
 			</form>
 		</section>
-		${cardsHtml}
+		${listHtml}
 	</main>
 </body>
 </html>`;
@@ -276,13 +310,16 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 
 	if (effectiveMode === "markdown") {
 		extraHead = `
-			<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
+			<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css">
 			<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
 		`;
 		mainBody = `
-			<article class="prose-wrap">
-				<div id="md-view" class="markdown-body">Loading content...</div>
-			</article>
+			<div class="post-shell">
+				<aside id="left-toc" class="left-toc" aria-label="Table of contents" hidden></aside>
+				<article class="prose-wrap">
+					<div id="md-view" class="markdown-body">Loading...</div>
+				</article>
+			</div>
 		`;
 		extraScript = `
 			<script type="module">
@@ -308,7 +345,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 					let i = 0;
 					const n = src.length;
 					while (i < n) {
-						// Skip fenced code blocks
 						if ((i === 0 || src[i - 1] === "\\n") && (src.startsWith("\`\`\`", i) || src.startsWith("~~~", i))) {
 							const ch = src[i];
 							let fLen = 0;
@@ -323,7 +359,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 							i = end;
 							continue;
 						}
-						// Skip inline code spans
 						if (src[i] === "\`") {
 							let ticks = 0;
 							while (i + ticks < n && src[i + ticks] === "\`") ticks++;
@@ -335,13 +370,11 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 								continue;
 							}
 						}
-						// Preserve escaped literal dollar signs
 						if (src[i] === "\\\\" && i + 1 < n && src[i + 1] === "$") {
 							out += "\\\\$";
 							i += 2;
 							continue;
 						}
-						// Display math $$...$$
 						if (src[i] === "$" && src[i + 1] === "$") {
 							let j = i + 2;
 							while (j < n - 1) {
@@ -355,7 +388,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 								continue;
 							}
 						}
-						// Display math \\[...\\]
 						if (src[i] === "\\\\" && src[i + 1] === "[") {
 							const close = src.indexOf("\\\\]", i + 2);
 							if (close !== -1) {
@@ -364,7 +396,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 								continue;
 							}
 						}
-						// Inline math \\(...\\)
 						if (src[i] === "\\\\" && src[i + 1] === "(") {
 							const close = src.indexOf("\\\\)", i + 2);
 							if (close !== -1 && !src.slice(i + 2, close).includes("\\n")) {
@@ -373,7 +404,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 								continue;
 							}
 						}
-						// Inline math $...$
 						if (src[i] === "$" && src[i + 1] !== "$" && src[i + 1] !== " " && src[i + 1] !== "\\t" && src[i + 1] !== "\\n") {
 							let j = i + 1;
 							let found = -1;
@@ -433,7 +463,47 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				const container = document.getElementById("md-view");
 				container.innerHTML = renderedHtml;
 
-				// Enhance tables: card wrapper, group dividers, highlight rows, and sticky lead columns
+				// Promote figure paragraphs (img + optional caption) into wide breakout figures
+				container.querySelectorAll("p").forEach((p) => {
+					const img = p.querySelector(":scope > img");
+					if (img && p.children.length <= 3) {
+						p.classList.add("figure-block");
+					}
+				});
+
+				// Build TML-style quiet left-margin Table of Contents on desktop when >= 3 headings
+				const headings = Array.from(container.querySelectorAll("h2, h3"));
+				const tocEl = document.getElementById("left-toc");
+				if (tocEl && headings.length >= 3) {
+					const nav = document.createElement("nav");
+					const links = [];
+					headings.forEach((h, i) => {
+						if (!h.id) h.id = "sec-" + (i + 1);
+						const a = document.createElement("a");
+						a.href = "#" + h.id;
+						a.textContent = h.textContent.trim();
+						if (h.tagName === "H3") a.className = "toc-sub";
+						nav.appendChild(a);
+						links.push({ id: h.id, a });
+					});
+					tocEl.appendChild(nav);
+					tocEl.hidden = false;
+
+					const observer = new IntersectionObserver(
+						(entries) => {
+							for (const entry of entries) {
+								if (entry.isIntersecting) {
+									links.forEach((l) => l.a.classList.toggle("active", l.id === entry.target.id));
+									break;
+								}
+							}
+						},
+						{ rootMargin: "-10% 0px -75% 0px", threshold: 0 },
+					);
+					headings.forEach((h) => observer.observe(h));
+				}
+
+				// Enhance tables: TML wide breakout booktabs, group dividers, highlight rows, sticky lead columns
 				container.querySelectorAll("table").forEach((tbl) => {
 					const wrap = document.createElement("div");
 					wrap.className = "table-wrap";
@@ -451,18 +521,15 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 						const c0 = cells[0].textContent.trim();
 						if (!c0) hasBlankLead = true;
 						if (idx > 0 && c0 && cells[0].querySelector("strong")) {
-							// Mark start of a new group in grouped tables
 							const prevC0 = rows[idx - 1].querySelector("td")?.textContent.trim();
 							if (!prevC0) tr.classList.add("group-start");
 						}
-						// Detect highlighted/primary method rows (e.g. **Floodgates**)
 						const leadCell = !c0 && cells[1] ? cells[1] : cells[0];
 						const strongEl = leadCell.querySelector("strong");
 						if (strongEl && strongEl.textContent.trim() === leadCell.textContent.trim()) {
 							boldMethodCount++;
 							tr.dataset.boldLead = "1";
 						}
-						// Keep compact metric cells like "5.04 (7.5)" on a single line
 						cells.forEach((td, ci) => {
 							const txt = td.textContent.trim();
 							if (ci > 0 && txt.length > 0 && txt.length <= 18) {
@@ -478,7 +545,6 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 							if (idx > 0 && c0) tr.classList.add("group-start");
 						});
 					}
-					// Only tint bold-lead rows when they are minority summary/ours rows
 					if (boldMethodCount > 0 && boldMethodCount <= Math.max(2, rows.length * 0.35)) {
 						rows.forEach((tr) => {
 							if (tr.dataset.boldLead === "1") tr.classList.add("highlight-row");
@@ -491,7 +557,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 						tbl.classList.toggle("is-wide", isOverflow || colCount >= 7);
 						if (!isOverflow) {
 							tbl.querySelectorAll(".sticky-c1, .sticky-c2").forEach((el) => {
-								el.classList.remove("sticky-c1", "sticky-c2");
+								el.classList.remove("sticky-c1", "sticky-c2", "sticky-edge");
 								el.style.left = "";
 							});
 							return;
@@ -521,10 +587,10 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 					window.addEventListener("resize", applySticky);
 				});
 
-				// Render Mermaid diagrams
+				// Render Mermaid diagrams in crisp light editorial theme
 				const mermaidBlocks = container.querySelectorAll("pre code.language-mermaid");
 				if (mermaidBlocks.length > 0) {
-					mermaid.initialize({ startOnLoad: false, theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });
+					mermaid.initialize({ startOnLoad: false, theme: "neutral" });
 					let idx = 0;
 					for (const codeEl of mermaidBlocks) {
 						const pre = codeEl.parentElement;
@@ -583,7 +649,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 					autoplay
 					shadow-intensity="1"
 					environment-image="neutral"
-					style="width:100%;height:100%;background:radial-gradient(circle at 50% 40%, #232a3a, #0e1118);"
+					style="width:100%;height:100%;background:radial-gradient(circle at 50% 40%, #f5f5f4, #e7e5e4);"
 				></model-viewer>
 				<div class="floating-controls">
 					<button class="btn" id="mv-rotate">Auto-Rotate</button>
@@ -616,7 +682,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		mainBody = `
 			<section class="prose-wrap">
 				<h1 style="margin-top:0">${safeTitle}</h1>
-				<ul class="file-list" style="margin-top:18px">
+				<ul class="file-list" style="margin-top:20px">
 					${artifact.files
 						.map((f) => {
 							const encoded = f.path
@@ -647,47 +713,197 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 	<meta property="og:url" content="${escapeHtml(artifact.url)}">
 	${ogImage}
 	${isUnlisted ? `<meta name="robots" content="noindex, nofollow">` : ""}
+	${GOOGLE_FONTS}
 	${extraHead}
 	<style>
 		${BASE_STYLES}
-		.topbar-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45vw; }
-		.prose-wrap { max-width: 920px; margin: 28px auto 72px; padding: 32px 38px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-		@media (max-width: 640px) { .prose-wrap { margin: 12px; padding: 18px; } }
-		.prose-header { margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
-		.prose-header h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.25; }
-		.lead { color: var(--muted); margin: 0 0 12px; font-size: 15px; }
-		.meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-		.markdown-body { font-size: 16px; line-height: 1.75; overflow-wrap: anywhere; }
-		.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { margin-top: 1.6em; margin-bottom: 0.6em; line-height: 1.35; }
-		.markdown-body h2 { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-		.markdown-body pre { background: #0d1117; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
-		.markdown-body code { font-family: var(--mono); font-size: 0.9em; }
-		.markdown-body :not(pre) > code { background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
-		.markdown-body img { display: block; max-width: 100%; border-radius: 8px; margin: 18px auto 8px; border: 1px solid var(--border); }
-		.markdown-body blockquote { margin: 16px 0; padding: 4px 16px; border-left: 3px solid var(--accent); color: var(--muted); }
+		.post-shell {
+			position: relative;
+			width: 100%;
+			overflow-x: clip;
+		}
+		.left-toc {
+			position: fixed;
+			top: 72px;
+			left: max(20px, calc(50% - 575px));
+			width: 200px;
+			max-height: calc(100vh - 112px);
+			overflow-y: auto;
+			scrollbar-width: none;
+			font-family: var(--font-sans);
+			font-size: 12.5px;
+			line-height: 1.45;
+		}
+		.left-toc::-webkit-scrollbar { display: none; }
+		.left-toc nav { display: flex; flex-direction: column; gap: 6px; }
+		.left-toc a {
+			color: var(--subtle);
+			text-decoration: none;
+			display: block;
+			padding: 2px 0;
+			transition: color 0.15s ease;
+		}
+		.left-toc a:hover { color: var(--ink); text-decoration: none; }
+		.left-toc a.active { color: var(--ink-strong); font-weight: 500; }
+		.left-toc a.toc-sub { padding-left: 12px; font-size: 12px; }
+		@media (max-width: 1260px) { .left-toc { display: none; } }
+
+		.prose-wrap {
+			max-width: 680px;
+			margin: 0 auto;
+			padding: 64px 22px 112px;
+		}
+		@media (max-width: 640px) {
+			.prose-wrap { padding: 36px 18px 80px; }
+		}
+
+		.markdown-body {
+			font-family: var(--font-serif);
+			font-size: 17.5px;
+			line-height: 1.72;
+			color: var(--ink);
+			overflow-wrap: break-word;
+		}
+		.markdown-body p {
+			margin: 0 0 1.4rem;
+		}
+		.markdown-body > h1:first-child {
+			margin: 0 0 1.6rem;
+			font-size: clamp(1.95rem, 3.8vw, 2.5rem);
+			font-weight: 400;
+			line-height: 1.2;
+			letter-spacing: -0.02em;
+			color: var(--ink-strong);
+			text-wrap: balance;
+		}
+		.markdown-body h1 {
+			margin: 3rem 0 1rem;
+			font-size: 1.9rem;
+			font-weight: 400;
+			line-height: 1.25;
+			color: var(--ink-strong);
+		}
+		.markdown-body h2 {
+			margin: 3.1rem 0 1.05rem;
+			font-size: 1.48rem;
+			font-weight: 500;
+			line-height: 1.3;
+			letter-spacing: -0.012em;
+			color: var(--ink-strong);
+		}
+		.markdown-body h3 {
+			margin: 2.4rem 0 0.85rem;
+			font-size: 1.2rem;
+			font-weight: 500;
+			line-height: 1.35;
+			color: var(--ink-strong);
+		}
+		.markdown-body h4 {
+			margin: 1.9rem 0 0.65rem;
+			font-family: var(--font-sans);
+			font-size: 0.95rem;
+			font-weight: 600;
+			letter-spacing: 0.005em;
+			color: var(--ink-strong);
+		}
+		.markdown-body h2 + h3 { margin-top: 0.9rem; }
+		.markdown-body strong { font-weight: 600; color: var(--ink-strong); }
+		.markdown-body ul, .markdown-body ol {
+			margin: 0 0 1.4rem;
+			padding-left: 1.5rem;
+		}
+		.markdown-body li { margin-bottom: 0.45rem; }
+		.markdown-body li > p { margin-bottom: 0.5rem; }
+		.markdown-body hr {
+			border: 0;
+			height: 1px;
+			background: var(--rule);
+			margin: 2.5rem 0;
+		}
+		.markdown-body blockquote {
+			margin: 1.5rem 0;
+			padding: 2px 0 2px 18px;
+			border-left: 2px solid rgba(40, 40, 40, 0.22);
+			color: var(--ink-secondary);
+			font-size: 15.5px;
+			line-height: 1.65;
+		}
+		.markdown-body blockquote p:last-child { margin-bottom: 0; }
+		.markdown-body pre {
+			background: var(--surface);
+			border: 1px solid var(--rule-light);
+			border-radius: 6px;
+			padding: 16px 18px;
+			margin: 1.5rem 0;
+			overflow-x: auto;
+			line-height: 1.55;
+		}
+		.markdown-body pre code {
+			font-family: var(--font-mono);
+			font-size: 13px;
+			background: transparent;
+			padding: 0;
+			color: var(--ink);
+		}
+		.markdown-body :not(pre) > code {
+			font-family: var(--font-mono);
+			font-size: 0.84em;
+			background: var(--surface);
+			color: var(--ink-strong);
+			padding: 2px 5px;
+			border-radius: 4px;
+		}
+		.markdown-body img {
+			display: block;
+			max-width: 100%;
+			height: auto;
+			margin: 0 auto 10px;
+		}
+		.markdown-body p.figure-block {
+			width: min(calc(100vw - 2.5rem), 52rem);
+			margin: 2.2rem 0 2.2rem 50%;
+			transform: translateX(-50%);
+			text-align: center;
+		}
+		.markdown-body p.figure-block em {
+			display: block;
+			max-width: 680px;
+			margin: 10px auto 0;
+			font-family: var(--font-sans);
+			font-style: normal;
+			font-size: 13.5px;
+			line-height: 1.55;
+			color: var(--muted);
+			text-align: left;
+		}
+
+		/* TML-inspired wide breakout academic booktabs tables */
 		.markdown-body .table-wrap {
 			position: relative;
+			width: min(calc(100vw - 2.5rem), 56rem);
+			margin: 1.6rem 0 2.2rem 50%;
+			transform: translateX(-50%);
 			overflow-x: auto;
-			margin: 18px 0 24px;
-			border: 1px solid var(--border);
-			border-radius: 10px;
-			background: var(--surface);
-			box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+			background: var(--bg);
 			scrollbar-width: thin;
+			scrollbar-color: var(--subtle) var(--bg);
 		}
 		.markdown-body table {
 			width: 100%;
 			border-collapse: separate;
 			border-spacing: 0;
 			margin: 0;
+			font-family: var(--font-sans);
 			font-size: 13px;
 			line-height: 1.45;
 			font-variant-numeric: tabular-nums;
 			overflow-wrap: normal;
+			border-top: 1.5px solid var(--rule-strong);
+			border-bottom: 1.5px solid var(--rule-strong);
 		}
 		.markdown-body th, .markdown-body td {
-			padding: 9px 13px;
-			border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+			padding: 9px 12px;
+			border-bottom: 1px solid var(--rule-light);
 			vertical-align: middle;
 		}
 		.markdown-body th:not([align]):not([style*="text-align"]),
@@ -695,27 +911,29 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			text-align: left;
 		}
 		.markdown-body thead th {
-			background: var(--surface-2);
-			color: var(--text);
+			background: var(--bg);
+			color: var(--ink-strong);
 			font-size: 12px;
 			font-weight: 600;
 			letter-spacing: 0.01em;
 			white-space: nowrap;
-			border-bottom: 1.5px solid var(--border);
+			border-bottom: 1px solid rgba(40, 40, 40, 0.28);
+			padding-top: 10px;
+			padding-bottom: 10px;
 		}
 		.markdown-body tbody tr:last-child td { border-bottom: 0; }
-		.markdown-body tbody tr:nth-child(even) td {
-			background: color-mix(in srgb, var(--surface-2) 32%, var(--surface));
-		}
 		.markdown-body tbody tr.group-start td {
-			border-top: 1.5px solid var(--border);
+			border-top: 1px solid rgba(40, 40, 40, 0.22);
 		}
 		.markdown-body tbody tr.highlight-row td {
-			background: color-mix(in srgb, var(--accent) 11%, var(--surface));
-			font-weight: 500;
+			background: var(--accent-soft);
+			color: var(--ink-strong);
 		}
 		.markdown-body tbody tr:hover td {
-			background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+			background: var(--surface);
+		}
+		.markdown-body tbody tr.highlight-row:hover td {
+			background: var(--accent-tint);
 		}
 		.markdown-body table.is-wide th,
 		.markdown-body table.is-wide td,
@@ -728,51 +946,60 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.markdown-body td.sticky-c2 {
 			position: sticky;
 			z-index: 2;
-			background: var(--surface);
+			background: var(--bg);
 		}
 		.markdown-body thead th.sticky-c1,
 		.markdown-body thead th.sticky-c2 {
 			z-index: 3;
-			background: var(--surface-2);
-		}
-		.markdown-body tbody tr:nth-child(even) td.sticky-c1,
-		.markdown-body tbody tr:nth-child(even) td.sticky-c2 {
-			background: color-mix(in srgb, var(--surface-2) 32%, var(--surface));
+			background: var(--bg);
 		}
 		.markdown-body tbody tr.highlight-row td.sticky-c1,
 		.markdown-body tbody tr.highlight-row td.sticky-c2 {
-			background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+			background: #f0f5fb;
 		}
 		.markdown-body tbody tr:hover td.sticky-c1,
 		.markdown-body tbody tr:hover td.sticky-c2 {
-			background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+			background: var(--surface);
+		}
+		.markdown-body tbody tr.highlight-row:hover td.sticky-c1,
+		.markdown-body tbody tr.highlight-row:hover td.sticky-c2 {
+			background: #e5eef9;
 		}
 		.markdown-body .sticky-edge {
-			box-shadow: 1px 0 0 var(--border), 6px 0 10px -6px rgba(0, 0, 0, 0.25);
+			box-shadow: 1px 0 0 var(--rule), 6px 0 10px -6px rgba(0, 0, 0, 0.12);
 		}
 		.markdown-body table u {
 			text-decoration: underline;
-			text-decoration-color: color-mix(in srgb, var(--accent) 65%, transparent);
+			text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
 			text-underline-offset: 3px;
-			text-decoration-thickness: 1.5px;
+			text-decoration-thickness: 1.25px;
 		}
-		.markdown-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
-		.mermaid-box { display: flex; justify-content: center; margin: 18px 0; overflow-x: auto; }
-		.markdown-body > h1:first-child { margin-top: 0; }
+		.markdown-body .katex-display {
+			overflow-x: auto;
+			overflow-y: hidden;
+			padding: 6px 0;
+			margin: 1.4rem 0;
+		}
+		.mermaid-box { display: flex; justify-content: center; margin: 1.8rem 0; overflow-x: auto; }
 		.fullscreen-frame { width: 100vw; height: 100vh; border: 0; display: block; background: #000; }
-		.fullscreen-stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #000; }
+		.fullscreen-stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: var(--surface); }
 		.floating-controls { position: fixed; bottom: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; }
-		.media-wrap { max-width: 1120px; margin: 28px auto 48px; padding: 0 20px; }
+		.media-wrap { max-width: 1080px; margin: 36px auto 64px; padding: 0 24px; }
 		.media-stage {
-			background: repeating-conic-gradient(var(--surface-2) 0% 25%, var(--surface) 0% 50%) 50% / 20px 20px;
-			border: 1px solid var(--border); border-radius: var(--radius);
-			padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 360px; overflow: auto;
+			background: var(--surface);
+			border: 1px solid var(--rule);
+			border-radius: 6px;
+			padding: 20px;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			min-height: 360px;
+			overflow: auto;
 		}
-		.media-stage img { max-width: 100%; max-height: 85vh; border-radius: 6px; cursor: zoom-in; }
+		.media-stage img { max-width: 100%; max-height: 85vh; cursor: zoom-in; }
 		.media-stage img.zoomed { max-width: none; max-height: none; cursor: zoom-out; }
 		.file-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
-		.file-list li { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 12px; padding: 6px 8px; background: var(--surface-2); border-radius: 6px; }
-		.muted { color: var(--muted); }
+		.file-list li { display: flex; justify-content: space-between; gap: 12px; font-family: var(--font-mono); font-size: 12.5px; padding: 8px 10px; background: var(--surface); border-radius: 4px; }
 	</style>
 </head>
 <body>
@@ -795,12 +1022,13 @@ export function renderStatusPage(
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex, nofollow">
 	<title>${code} — ${escapeHtml(siteTitle)}</title>
+	${GOOGLE_FONTS}
 	<style>
 		${BASE_STYLES}
-		.box { max-width: 480px; margin: 96px auto; padding: 36px; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-		.code { font-size: 44px; font-weight: 800; color: var(--accent); margin: 0; }
-		h1 { margin: 8px 0; font-size: 20px; }
-		p { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+		.box { max-width: 460px; margin: 112px auto; padding: 36px 24px; text-align: center; }
+		.code { font-family: var(--font-sans); font-size: 42px; font-weight: 600; color: var(--ink-strong); margin: 0; }
+		h1 { margin: 8px 0; font-size: 22px; font-weight: 400; color: var(--ink-strong); }
+		p { color: var(--muted); margin: 0 0 22px; font-family: var(--font-sans); font-size: 14px; }
 	</style>
 </head>
 <body>
