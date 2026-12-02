@@ -1,0 +1,1 @@
+ALTER TABLE artifacts ADD COLUMN theme TEXT NOT NULL DEFAULT 'tml';

@@ -1,17 +1,20 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import migrationSql from "../migrations/0001_init.sql?raw";
+import migration1Sql from "../migrations/0001_init.sql?raw";
+import migration2Sql from "../migrations/0002_add_theme.sql?raw";
 
 const ADMIN_HEADERS = { Authorization: "Bearer sk_dev_admin" };
 const WRITER_HEADERS = { Authorization: "Bearer sk_dev_writer" };
 
 async function runSchema(): Promise<void> {
-	const statements = migrationSql
-		.split(";")
-		.map((s) => s.trim())
-		.filter(Boolean);
-	for (const stmt of statements) {
-		await env.DB.prepare(stmt).run();
+	for (const sql of [migration1Sql, migration2Sql]) {
+		const statements = sql
+			.split(";")
+			.map((s) => s.trim())
+			.filter(Boolean);
+		for (const stmt of statements) {
+			await env.DB.prepare(stmt).run();
+		}
 	}
 }
 
@@ -247,6 +250,60 @@ describe("Agent Artifacts Worker", () => {
 			}),
 		});
 		expect(badUpload.status).toBe(400);
+
+		// Cleanup
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
+	});
+
+	it("supports listing, persisting, and previewing decoupled themes", async () => {
+		const themesRes = await SELF.fetch("https://art.hh.sb/api/themes");
+		expect(themesRes.status).toBe(200);
+		const themesData = (await themesRes.json()) as {
+			default: string;
+			themes: Array<{ id: string }>;
+		};
+		expect(themesData.default).toBe("tml");
+		expect(themesData.themes.map((t) => t.id)).toEqual(["tml", "obsidian", "swiss"]);
+
+		const createRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Themed Note",
+				theme: "obsidian",
+				filename: "note.md",
+				content: "# Dark Note",
+			}),
+		});
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as {
+			id: string;
+			url: string;
+			artifact: { theme: string };
+		};
+		expect(created.artifact.theme).toBe("obsidian");
+
+		// Saved theme renders dark obsidian vars
+		const obsidianHtml = await (await SELF.fetch(created.url)).text();
+		expect(obsidianHtml).toContain("--bg: #14161a;");
+
+		// ?theme=swiss overrides live preview without modifying DB
+		const swissHtml = await (await SELF.fetch(`${created.url}?theme=swiss`)).text();
+		expect(swissHtml).toContain("--bg: #f8f8f6;");
+
+		// PATCH switches persisted theme to swiss
+		const patchRes = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "PATCH",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({ theme: "swiss" }),
+		});
+		expect(patchRes.status).toBe(200);
+		expect(((await patchRes.json()) as { artifact: { theme: string } }).artifact.theme).toBe(
+			"swiss",
+		);
 
 		// Cleanup
 		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {

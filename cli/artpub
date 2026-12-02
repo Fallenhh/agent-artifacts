@@ -191,6 +191,18 @@ def cmd_whoami(args: argparse.Namespace) -> None:
     print(json.dumps(data, indent=2, ensure_ascii=False))
 
 
+def cmd_themes(args: argparse.Namespace) -> None:
+    base_url, api_key = resolve_connection(args)
+    data = api_request("GET", f"{base_url}/api/themes", api_key)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return
+    default_id = data.get("default", "tml")
+    for t in data.get("themes", []):
+        mark = " (default)" if t["id"] == default_id else ""
+        print(f"  {t['id']:10s}{mark:10s}  {t['name']} — {t['description']}")
+
+
 def cmd_publish(args: argparse.Namespace) -> None:
     base_url, api_key = resolve_connection(args)
     if not api_key:
@@ -212,6 +224,8 @@ def cmd_publish(args: argparse.Namespace) -> None:
         fields.append(("visibility", "unlisted"))
     if args.tags:
         fields.append(("tags", args.tags))
+    if args.theme:
+        fields.append(("theme", args.theme))
     if args.agent:
         fields.append(("agent", args.agent))
     if args.ttl is not None:
@@ -281,6 +295,8 @@ def cmd_edit(args: argparse.Namespace) -> None:
             fields.append(("description", args.desc))
         if args.visibility is not None:
             fields.append(("visibility", args.visibility))
+        if args.theme is not None:
+            fields.append(("theme", args.theme))
         if args.tags is not None:
             fields.append(("tags", args.tags))
         if args.type is not None:
@@ -300,6 +316,8 @@ def cmd_edit(args: argparse.Namespace) -> None:
             payload["description"] = args.desc
         if args.visibility is not None:
             payload["visibility"] = args.visibility
+        if args.theme is not None:
+            payload["theme"] = args.theme
         if args.tags is not None:
             payload["tags"] = [t.strip() for t in args.tags.split(",") if t.strip()]
         if args.type is not None:
@@ -316,7 +334,8 @@ def cmd_edit(args: argparse.Namespace) -> None:
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
-        print(f"Updated: {data['url']} (visibility={data['artifact']['visibility']})")
+        art = data["artifact"]
+        print(f"Updated: {data['url']} (visibility={art['visibility']}, theme={art.get('theme', 'tml')})")
 
 
 def cmd_delete(args: argparse.Namespace) -> None:
@@ -354,6 +373,11 @@ def main() -> None:
     p_me = sub.add_parser("whoami", help="Verify API key and permissions")
     p_me.set_defaults(func=cmd_whoami)
 
+    # themes
+    p_th = sub.add_parser("themes", help="List available viewer themes")
+    p_th.add_argument("--json", action="store_true")
+    p_th.set_defaults(func=cmd_themes)
+
     # publish
     p_pub = sub.add_parser("publish", help="Upload a file or directory as a public/unlisted artifact")
     p_pub.add_argument("path", help="File or directory to upload")
@@ -365,6 +389,7 @@ def main() -> None:
     vis_group.add_argument("--public", action="store_true", help="List in public gallery")
     vis_group.add_argument("--unlisted", action="store_true", help="Unlisted link only (default)")
     p_pub.add_argument("--tags", help="Comma-separated tags (e.g. 3d,threejs)")
+    p_pub.add_argument("--theme", choices=["tml", "obsidian", "swiss"], help="Viewer theme (default: tml)")
     p_pub.add_argument("--agent", help="Agent name (admin key only)")
     p_pub.add_argument("--ttl", type=float, help="Auto-expire after N hours")
     p_pub.add_argument("--json", action="store_true", help="Output raw JSON")
@@ -394,6 +419,7 @@ def main() -> None:
     p_edit.add_argument("--title")
     p_edit.add_argument("--desc")
     p_edit.add_argument("--visibility", choices=["public", "unlisted"])
+    p_edit.add_argument("--theme", choices=["tml", "obsidian", "swiss"], help="Switch viewer theme")
     p_edit.add_argument("--tags", help="Comma-separated tags (replaces existing tags)")
     p_edit.add_argument("--type", choices=["markdown", "html", "image", "model3d", "bundle"])
     p_edit.add_argument("--entry")

@@ -6,6 +6,7 @@ import {
 	listArtifacts,
 	updateArtifactRow,
 } from "./db.ts";
+import { DEFAULT_THEME, isValidThemeId, resolveThemeId, THEMES, type ThemeId } from "./themes.ts";
 import type {
 	ArtifactFile,
 	ArtifactRow,
@@ -39,6 +40,7 @@ interface ParsedUploadPayload {
 	type?: string;
 	entryFile?: string;
 	visibility?: Visibility;
+	theme?: ThemeId;
 	tags?: string[];
 	agent?: string;
 	ttlHours?: unknown;
@@ -176,6 +178,7 @@ async function parseMultipartUpload(
 	};
 
 	const visibilityRaw = getStr("visibility");
+	const themeRaw = getStr("theme");
 	const tagsRaw = getStr("tags");
 	const ttlRaw = formData.get("ttl_hours");
 
@@ -187,6 +190,7 @@ async function parseMultipartUpload(
 			type: getStr("type"),
 			entryFile: getStr("entry_file"),
 			visibility: visibilityRaw ? parseVisibility(visibilityRaw) : undefined,
+			theme: isValidThemeId(themeRaw) ? themeRaw : undefined,
 			tags: tagsRaw !== undefined ? normalizeTags(tagsRaw) : undefined,
 			agent: getStr("agent"),
 			ttlHours: ttlRaw,
@@ -339,6 +343,7 @@ async function parseJsonUpload(
 			entryFile: typeof body.entry_file === "string" ? body.entry_file : undefined,
 			visibility:
 				typeof body.visibility === "string" ? parseVisibility(body.visibility) : undefined,
+			theme: isValidThemeId(body.theme) ? body.theme : undefined,
 			tags: body.tags !== undefined ? normalizeTags(body.tags) : undefined,
 			agent: typeof body.agent === "string" ? body.agent : undefined,
 			ttlHours: body.ttl_hours,
@@ -394,6 +399,18 @@ export async function handleApiRequest(request: Request, env: Env, url: URL): Pr
 	}
 
 	const path = url.pathname.replace(/\/+$/, "");
+
+	// GET /api/themes — list built-in viewer themes
+	if (path === "/api/themes" && method === "GET") {
+		return jsonResponse({
+			default: DEFAULT_THEME,
+			themes: Object.values(THEMES).map(({ id, name, description }) => ({
+				id,
+				name,
+				description,
+			})),
+		});
+	}
 
 	// GET /api/me — verify API key & identity
 	if (path === "/api/me" && method === "GET") {
@@ -584,6 +601,7 @@ async function handleCreateArtifact(request: Request, env: Env, url: URL): Promi
 			entry_file: entryObj.path,
 			content_type: entryObj.contentType,
 			visibility,
+			theme: payload.theme ?? DEFAULT_THEME,
 			tags: JSON.stringify(tags),
 			agent,
 			total_bytes: totalBytes,
@@ -703,6 +721,7 @@ async function handlePutArtifact(
 		entry_file: entryObj.path,
 		content_type: entryObj.contentType,
 		visibility: payload.visibility ?? existing.visibility,
+		theme: payload.theme ?? resolveThemeId(existing.theme),
 		tags: payload.tags !== undefined ? JSON.stringify(payload.tags) : existing.tags,
 		total_bytes: totalBytes,
 		file_count: fileMeta.length,
@@ -829,6 +848,7 @@ async function handlePatchArtifact(
 		entry_file: entryObj.path,
 		content_type: entryObj.content_type,
 		visibility: payload.visibility ?? existing.visibility,
+		theme: payload.theme ?? resolveThemeId(existing.theme),
 		tags: payload.tags !== undefined ? JSON.stringify(payload.tags) : existing.tags,
 		total_bytes: totalBytes,
 		file_count: nextFiles.length,

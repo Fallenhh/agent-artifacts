@@ -1,3 +1,4 @@
+import { getTheme, type ThemeDefinition } from "./themes.ts";
 import type { ArtifactDTO } from "./types.ts";
 import { escapeHtml, formatBytes } from "./utils.ts";
 
@@ -9,27 +10,13 @@ const GOOGLE_FONTS = `
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600&display=swap">
 `;
 
-const BASE_STYLES = `
+function buildBaseStyles(theme: ThemeDefinition): string {
+	return `
 :root {
-	color-scheme: light;
-	--bg: #ffffff;
-	--surface: #f3f3f2;
-	--surface-hover: #eaeae8;
-	--ink: #282828;
-	--ink-strong: #000000;
-	--ink-secondary: #504945;
-	--muted: #676767;
-	--subtle: #969696;
-	--rule: rgba(40, 40, 40, 0.14);
-	--rule-light: rgba(40, 40, 40, 0.08);
-	--rule-strong: #282828;
-	--accent: #0155bf;
-	--accent-soft: rgba(1, 85, 191, 0.06);
-	--accent-tint: rgba(1, 85, 191, 0.11);
-	--mark-bg: rgba(255, 206, 82, 0.28);
 	--font-serif: "Iowan Old Style", "Iowan Old Style BT", "Newsreader", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
 	--font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
 	--font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	${theme.cssVars}
 }
 * { box-sizing: border-box; }
 html {
@@ -80,6 +67,7 @@ a:hover {
 .btn:hover { background: var(--surface); border-color: var(--muted); color: var(--ink-strong); }
 .muted { color: var(--muted); }
 `;
+}
 
 function typeLabel(type: ArtifactDTO["type"]): string {
 	switch (type) {
@@ -110,8 +98,9 @@ function formatDate(iso: string): string {
 export function renderGalleryPage(
 	siteTitle: string,
 	items: ArtifactDTO[],
-	filters: { type?: string; q?: string; tag?: string },
+	filters: { type?: string; q?: string; tag?: string; theme?: string },
 ): string {
+	const theme = getTheme(filters.theme);
 	const safeTitle = escapeHtml(siteTitle);
 	const activeType = filters.type || "";
 	const safeQ = escapeHtml(filters.q || "");
@@ -170,7 +159,7 @@ export function renderGalleryPage(
 	<title>${safeTitle}</title>
 	${GOOGLE_FONTS}
 	<style>
-		${BASE_STYLES}
+		${buildBaseStyles(theme)}
 		.container { max-width: 780px; margin: 0 auto; padding: 64px 24px 96px; }
 		.hero { margin-bottom: 32px; }
 		.hero h1 {
@@ -303,7 +292,12 @@ export function renderGalleryPage(
 </html>`;
 }
 
-export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): string {
+export function renderArtifactPage(
+	siteTitle: string,
+	artifact: ArtifactDTO,
+	themeOverride?: string | null,
+): string {
+	const theme = getTheme(themeOverride || artifact.theme);
 	const safeSiteTitle = escapeHtml(siteTitle);
 	const safeTitle = escapeHtml(artifact.title);
 	const safeDesc = escapeHtml(
@@ -336,7 +330,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 				? `Published ${publishedDate} · Updated ${updatedDate}`
 				: `Published ${publishedDate}`;
 		extraHead = `
-			<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css">
+			<link rel="stylesheet" href="${theme.highlightCss}">
 			<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
 		`;
 		mainBody = `
@@ -645,10 +639,10 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 					}
 				});
 
-				// Render Mermaid diagrams in crisp light editorial theme
+				// Render Mermaid diagrams in active theme
 				const mermaidBlocks = container.querySelectorAll("pre code.language-mermaid");
 				if (mermaidBlocks.length > 0) {
-					mermaid.initialize({ startOnLoad: false, theme: "neutral" });
+					mermaid.initialize({ startOnLoad: false, theme: ${JSON.stringify(theme.mermaidTheme)} });
 					let idx = 0;
 					for (const codeEl of mermaidBlocks) {
 						const pre = codeEl.parentElement;
@@ -801,7 +795,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 	${GOOGLE_FONTS}
 	${extraHead}
 	<style>
-		${BASE_STYLES}
+		${buildBaseStyles(theme)}
 		.post-shell {
 			position: relative;
 			width: 100%;
@@ -843,8 +837,8 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		}
 
 		.markdown-body {
-			font-family: var(--font-serif);
-			font-size: 17.5px;
+			font-family: var(--font-body);
+			font-size: var(--body-size);
 			line-height: 1.72;
 			color: var(--ink);
 			overflow-wrap: break-word;
@@ -1035,21 +1029,21 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 			position: sticky;
 			left: 0;
 			z-index: 2;
-			background: #ffffff;
+			background: var(--bg);
 			box-shadow: 1px 0 0 var(--rule), 6px 0 10px -6px rgba(0, 0, 0, 0.1);
 		}
 		.markdown-body table.pin-first thead th:first-child {
 			z-index: 3;
-			background: #ffffff;
+			background: var(--bg);
 		}
 		.markdown-body table.pin-first tbody tr.highlight-row td:first-child {
-			background: #f0f5fb;
+			background: var(--sticky-highlight);
 		}
 		.markdown-body table.pin-first tbody tr:hover td:first-child {
-			background: #f3f3f2;
+			background: var(--surface);
 		}
 		.markdown-body table.pin-first tbody tr.highlight-row:hover td:first-child {
-			background: #e5eef9;
+			background: var(--sticky-highlight-hover);
 		}
 		.markdown-body table u {
 			text-decoration: underline;
@@ -1060,13 +1054,13 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		/* Refined KaTeX typography matched optically to Iowan Old Style */
 		.markdown-body .katex {
 			font-size: 1.03em;
-			color: #141414;
+			color: var(--katex-ink);
 			-webkit-font-smoothing: auto;
 			font-variant-numeric: normal;
 		}
 		.markdown-body .katex .mord.text,
 		.markdown-body .katex .cjk_fallback {
-			font-family: var(--font-serif);
+			font-family: var(--font-body);
 			font-size: 0.94em;
 		}
 		.markdown-body table .katex {
@@ -1075,8 +1069,8 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.markdown-body .math-block {
 			margin: 1.65rem 0;
 			padding: 18px 20px;
-			background: #fafaf8;
-			border: 1px solid rgba(40, 40, 40, 0.07);
+			background: var(--math-bg);
+			border: 1px solid var(--math-border);
 			border-radius: 8px;
 			overflow-x: auto;
 			overflow-y: visible;
@@ -1174,6 +1168,7 @@ export function renderArtifactPage(siteTitle: string, artifact: ArtifactDTO): st
 		.media-stage img.zoomed { max-width: none; max-height: none; cursor: zoom-out; }
 		.file-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
 		.file-list li { display: flex; justify-content: space-between; gap: 12px; font-family: var(--font-mono); font-size: 12.5px; padding: 8px 10px; background: var(--surface); border-radius: 4px; }
+		${theme.extraCss || ""}
 	</style>
 </head>
 <body>
@@ -1198,7 +1193,7 @@ export function renderStatusPage(
 	<title>${code} — ${escapeHtml(siteTitle)}</title>
 	${GOOGLE_FONTS}
 	<style>
-		${BASE_STYLES}
+		${buildBaseStyles(getTheme())}
 		.box { max-width: 460px; margin: 112px auto; padding: 36px 24px; text-align: center; }
 		.code { font-family: var(--font-sans); font-size: 42px; font-weight: 600; color: var(--ink-strong); margin: 0; }
 		h1 { margin: 8px 0; font-size: 22px; font-weight: 400; color: var(--ink-strong); }

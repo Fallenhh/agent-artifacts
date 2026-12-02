@@ -1,3 +1,4 @@
+import { resolveThemeId } from "./themes.ts";
 import type { ArtifactDTO, ArtifactFile, ArtifactRow, ArtifactType, Visibility } from "./types.ts";
 
 const ID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -237,6 +238,7 @@ export function toArtifactDTO(row: ArtifactRow, origin: string): ArtifactDTO {
 		entry_file: row.entry_file,
 		content_type: row.content_type,
 		visibility: row.visibility,
+		theme: resolveThemeId(row.theme),
 		tags,
 		agent: row.agent,
 		total_bytes: row.total_bytes,

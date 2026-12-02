@@ -21,9 +21,9 @@ export async function insertArtifact(db: D1Database, row: ArtifactRow): Promise<
 		.prepare(
 			`INSERT INTO artifacts (
 				id, title, description, type, entry_file, content_type,
-				visibility, tags, agent, total_bytes, file_count, files_json,
+				visibility, theme, tags, agent, total_bytes, file_count, files_json,
 				created_at, updated_at, expires_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		.bind(
 			row.id,
@@ -33,6 +33,7 @@ export async function insertArtifact(db: D1Database, row: ArtifactRow): Promise<
 			row.entry_file,
 			row.content_type,
 			row.visibility,
+			row.theme,
 			row.tags,
 			row.agent,
 			row.total_bytes,
@@ -63,6 +64,7 @@ export async function updateArtifactRow(db: D1Database, row: ArtifactRow): Promi
 				entry_file = ?,
 				content_type = ?,
 				visibility = ?,
+				theme = ?,
 				tags = ?,
 				total_bytes = ?,
 				file_count = ?,
@@ -78,6 +80,7 @@ export async function updateArtifactRow(db: D1Database, row: ArtifactRow): Promi
 			row.entry_file,
 			row.content_type,
 			row.visibility,
+			row.theme,
 			row.tags,
 			row.total_bytes,
 			row.file_count,

@@ -142,7 +142,10 @@ export default {
 				});
 
 				const dtos = items.map((r) => toArtifactDTO(r, url.origin));
-				return htmlResponse(renderGalleryPage(siteTitle, dtos, { type, q, tag }));
+				const themeOverride = url.searchParams.get("theme");
+				return htmlResponse(
+					renderGalleryPage(siteTitle, dtos, { type, q, tag, theme: themeOverride ?? undefined }),
+				);
 			}
 
 			// Public Artifact Viewer: /a/:id
@@ -173,11 +176,12 @@ export default {
 				}
 
 				const dto = toArtifactDTO(row, url.origin);
+				const themeOverride = url.searchParams.get("theme");
 				const extraHeaders: Record<string, string> = {};
 				if (row.visibility === "unlisted") {
 					extraHeaders["X-Robots-Tag"] = "noindex, nofollow";
 				}
-				return htmlResponse(renderArtifactPage(siteTitle, dto), 200, extraHeaders);
+				return htmlResponse(renderArtifactPage(siteTitle, dto, themeOverride), 200, extraHeaders);
 			}
 
 			// Raw file streaming: /raw/:id or /raw/:id/*

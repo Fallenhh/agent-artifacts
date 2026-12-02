@@ -1,3 +1,5 @@
+import type { ThemeId } from "./themes.ts";
+
 export type ArtifactType = "markdown" | "html" | "image" | "model3d" | "bundle";
 
 export type Visibility = "unlisted" | "public";
@@ -23,6 +25,7 @@ export interface ArtifactRow {
 	entry_file: string;
 	content_type: string;
 	visibility: Visibility;
+	theme: ThemeId;
 	tags: string;
 	agent: string;
 	total_bytes: number;
@@ -41,6 +44,7 @@ export interface ArtifactDTO {
 	entry_file: string;
 	content_type: string;
 	visibility: Visibility;
+	theme: ThemeId;
 	tags: string[];
 	agent: string;
 	total_bytes: number;
