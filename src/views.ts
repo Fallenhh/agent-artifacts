@@ -478,10 +478,50 @@ export function renderArtifactPage(
 				const res = await fetch(rawUrl);
 				const mdText = await res.text();
 
+				const classifyIframeSrc = (rawSrc) => {
+					if (!rawSrc) return null;
+					try {
+						const parsed = new URL(rawSrc, window.location.origin);
+						if (parsed.origin === window.location.origin) {
+							return parsed.pathname.startsWith("/sandbox/") ? "sandbox" : null;
+						}
+						if (parsed.protocol !== "https:") return null;
+						const host = parsed.hostname.toLowerCase();
+						if (
+							host === "www.youtube.com" ||
+							host === "youtube.com" ||
+							host === "www.youtube-nocookie.com" ||
+							host === "player.vimeo.com"
+						) {
+							return "embed";
+						}
+						return null;
+					} catch {
+						return null;
+					}
+				};
+				DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+					if (node.tagName !== "IFRAME") return;
+					const kind = classifyIframeSrc(node.getAttribute("src") || "");
+					if (!kind) {
+						node.remove();
+						return;
+					}
+					node.removeAttribute("srcdoc");
+					node.setAttribute(
+						"sandbox",
+						kind === "sandbox"
+							? "allow-scripts allow-pointer-lock allow-downloads"
+							: "allow-scripts allow-same-origin allow-presentation",
+					);
+					node.setAttribute("referrerpolicy", "no-referrer");
+					node.setAttribute("loading", "lazy");
+				});
+
 				const { text: protectedMd, math } = protectMath(mdText);
 				const cleanHtml = DOMPurify.sanitize(await marked.parse(protectedMd), {
 					ADD_TAGS: ["iframe"],
-					ADD_ATTR: ["allow", "allowfullscreen", "frameborder", "sandbox"],
+					ADD_ATTR: ["allowfullscreen", "frameborder", "sandbox", "title"],
 				});
 				const renderedHtml = cleanHtml.replace(/@@MATHBLOCK(\\d+)@@/g, (_, idx) => {
 					const item = math[Number(idx)];

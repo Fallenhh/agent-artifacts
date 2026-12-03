@@ -483,4 +483,31 @@ describe("Agent Artifacts Worker", () => {
 			headers: ADMIN_HEADERS,
 		});
 	});
+
+	it("enforces DOMPurify iframe src allowlist and sandbox hook on markdown viewer", async () => {
+		const createRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Iframe Markdown",
+				filename: "doc.md",
+				content: '<iframe src="/raw/evil/x.svg"></iframe>',
+			}),
+		});
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as { id: string; url: string };
+
+		const viewRes = await SELF.fetch(created.url);
+		expect(viewRes.status).toBe(200);
+		const html = await viewRes.text();
+		expect(html).toContain('DOMPurify.addHook("afterSanitizeAttributes"');
+		expect(html).toContain('parsed.pathname.startsWith("/sandbox/")');
+		expect(html).toContain('node.removeAttribute("srcdoc")');
+		expect(html).toContain("allow-scripts allow-pointer-lock allow-downloads");
+
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
+	});
 });
