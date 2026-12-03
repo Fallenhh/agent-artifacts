@@ -1,26 +1,13 @@
-import { env, SELF } from "cloudflare:test";
+import { applyD1Migrations, type D1Migration, env, SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import migration1Sql from "../migrations/0001_init.sql?raw";
-import migration2Sql from "../migrations/0002_add_theme.sql?raw";
 import { authenticateRequest } from "../src/auth.ts";
 
 const ADMIN_HEADERS = { Authorization: "Bearer sk_dev_admin" };
 const WRITER_HEADERS = { Authorization: "Bearer sk_dev_writer" };
 
-async function runSchema(): Promise<void> {
-	for (const sql of [migration1Sql, migration2Sql]) {
-		const statements = sql
-			.split(";")
-			.map((s) => s.trim())
-			.filter(Boolean);
-		for (const stmt of statements) {
-			await env.DB.prepare(stmt).run();
-		}
-	}
-}
-
 beforeAll(async () => {
-	await runSchema();
+	const testEnv = env as Env & { TEST_MIGRATIONS: D1Migration[] };
+	await applyD1Migrations(env.DB, testEnv.TEST_MIGRATIONS);
 });
 
 describe("Agent Artifacts Worker", () => {
@@ -523,5 +510,126 @@ describe("Agent Artifacts Worker", () => {
 
 		expect(await authenticateRequest(fragmentReq, malformed)).toBeNull();
 		expect(await authenticateRequest(keyReq, malformed)).toBeNull();
+	});
+
+	it("supports multipart POST and PUT uploads used by the CLI", async () => {
+		const form = new FormData();
+		form.set("title", "Multipart Bundle");
+		form.set("visibility", "public");
+		form.set("tags", JSON.stringify(["cli", "multipart"]));
+		form.set("theme", "swiss");
+		form.append("files", new File(["# From Multipart\n"], "index.md", { type: "text/markdown" }));
+		form.append("files", new File(['{"v":1}'], "data/meta.json", { type: "application/json" }));
+
+		const createRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: WRITER_HEADERS,
+			body: form,
+		});
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as {
+			id: string;
+			artifact: {
+				title: string;
+				visibility: string;
+				theme: string;
+				tags: string[];
+				file_count: number;
+			};
+		};
+		expect(created.artifact.title).toBe("Multipart Bundle");
+		expect(created.artifact.visibility).toBe("public");
+		expect(created.artifact.theme).toBe("swiss");
+		expect(created.artifact.tags).toEqual(["cli", "multipart"]);
+		expect(created.artifact.file_count).toBe(2);
+
+		const rawMeta = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/data/meta.json`);
+		expect(rawMeta.status).toBe(200);
+		expect(await rawMeta.json()).toEqual({ v: 1 });
+
+		// Replace via multipart PUT
+		const putForm = new FormData();
+		putForm.set("title", "Multipart Replaced");
+		putForm.append("files", new File(["# Replaced\n"], "readme.md", { type: "text/markdown" }));
+
+		const putRes = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "PUT",
+			headers: WRITER_HEADERS,
+			body: putForm,
+		});
+		expect(putRes.status).toBe(200);
+		expect((await SELF.fetch(`https://art.hh.sb/raw/${created.id}/data/meta.json`)).status).toBe(
+			404,
+		);
+		const replacedRaw = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/readme.md`);
+		expect(replacedRaw.status).toBe(200);
+		expect(await replacedRaw.text()).toContain("Replaced");
+
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: WRITER_HEADERS,
+		});
+	});
+
+	it("returns 410 on viewer and 404 on raw/API for expired artifacts, escapes hostile titles, and scopes unauth agent listing", async () => {
+		const hostileTitle = '</title><script>alert("xss")</script>';
+		const publicRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...WRITER_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: hostileTitle,
+				visibility: "public",
+				ttl_hours: 1,
+				filename: "pub.md",
+				content: "public body",
+			}),
+		});
+		expect(publicRes.status).toBe(201);
+		const pub = (await publicRes.json()) as { id: string; url: string };
+
+		const unlistedRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...WRITER_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Writer Secret",
+				visibility: "unlisted",
+				filename: "secret.md",
+				content: "unlisted body",
+			}),
+		});
+		expect(unlistedRes.status).toBe(201);
+		const unlisted = (await unlistedRes.json()) as { id: string };
+
+		// Hostile title is escaped on viewer and gallery pages
+		const viewHtml = await (await SELF.fetch(pub.url)).text();
+		expect(viewHtml).not.toContain(hostileTitle);
+		expect(viewHtml).toContain("&lt;/title&gt;&lt;script&gt;");
+
+		const homeHtml = await (await SELF.fetch("https://art.hh.sb/")).text();
+		expect(homeHtml).not.toContain(hostileTitle);
+
+		// Unauthenticated agent-filtered list only returns public artifacts
+		const scopedList = (await (
+			await SELF.fetch("https://art.hh.sb/api/artifacts?agent=writer-bot")
+		).json()) as { items: Array<{ id: string }> };
+		expect(scopedList.items.some((i) => i.id === pub.id)).toBe(true);
+		expect(scopedList.items.some((i) => i.id === unlisted.id)).toBe(false);
+
+		// Expire the public artifact in D1 and verify 410/404 behavior
+		await env.DB.prepare("UPDATE artifacts SET expires_at = ? WHERE id = ?")
+			.bind("2000-01-01T00:00:00.000Z", pub.id)
+			.run();
+		expect((await SELF.fetch(pub.url)).status).toBe(410);
+		expect((await SELF.fetch(`https://art.hh.sb/raw/${pub.id}/pub.md`)).status).toBe(404);
+		expect((await SELF.fetch(`https://art.hh.sb/api/artifacts/${pub.id}`)).status).toBe(404);
+
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${pub.id}`, {
+			method: "DELETE",
+			headers: WRITER_HEADERS,
+		});
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${unlisted.id}`, {
+			method: "DELETE",
+			headers: WRITER_HEADERS,
+		});
 	});
 });
