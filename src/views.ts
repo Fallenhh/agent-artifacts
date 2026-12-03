@@ -5,6 +5,7 @@ import { escapeHtml, formatBytes } from "./utils.ts";
 const REPO_URL = "https://github.com/Fallenhh/agent-artifacts";
 
 const FAVICON_LINK = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">';
+const FOOTER_ICON = '<img class="footer-icon" src="/favicon.svg" alt="" width="15" height="15">';
 
 const GOOGLE_FONTS = `
 	<link rel="preconnect" href="https://fonts.googleapis.com">
@@ -68,6 +69,14 @@ a:hover {
 }
 .btn:hover { background: var(--surface); border-color: var(--muted); color: var(--ink-strong); }
 .muted { color: var(--muted); }
+.footer-icon {
+	width: 15px;
+	height: 15px;
+	vertical-align: -3px;
+	margin-right: 6px;
+	border-radius: 3px;
+	display: inline-block;
+}
 `;
 }
 
@@ -287,7 +296,7 @@ export function renderGalleryPage(
 		</section>
 		${listHtml}
 		<footer class="site-footer">
-			<span>Published via <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a></span>
+			<span>${FOOTER_ICON}Published via <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a></span>
 			<span>AI-generated writings, figures &amp; 3D scenes</span>
 		</footer>
 	</main>
@@ -355,7 +364,7 @@ export function renderArtifactPage(
 							</div>
 						</div>
 						<p class="colophon-note">
-							Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a>
+							${FOOTER_ICON}Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a>
 						</p>
 					</footer>
 				</article>
@@ -734,7 +743,7 @@ export function renderArtifactPage(
 						<div class="colophon-actions">
 							<a href="${escapeHtml(artifact.raw_url)}" target="_blank" rel="noopener">Raw</a>
 							<span class="sep">·</span>
-							<span>Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a></span>
+							<span>${FOOTER_ICON}Hosted on <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a></span>
 						</div>
 					</div>
 				</footer>

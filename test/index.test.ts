@@ -647,6 +647,7 @@ describe("Agent Artifacts Worker", () => {
 
 		const homeHtml = await (await SELF.fetch("https://art.hh.sb/")).text();
 		expect(homeHtml).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg">');
+		expect(homeHtml).toContain('<img class="footer-icon" src="/favicon.svg"');
 
 		const notFoundHtml = await (await SELF.fetch("https://art.hh.sb/nonexistent-page")).text();
 		expect(notFoundHtml).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg">');
