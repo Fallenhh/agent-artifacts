@@ -2,6 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import migration1Sql from "../migrations/0001_init.sql?raw";
 import migration2Sql from "../migrations/0002_add_theme.sql?raw";
+import { authenticateRequest } from "../src/auth.ts";
 
 const ADMIN_HEADERS = { Authorization: "Bearer sk_dev_admin" };
 const WRITER_HEADERS = { Authorization: "Bearer sk_dev_writer" };
@@ -509,5 +510,18 @@ describe("Agent Artifacts Worker", () => {
 			method: "DELETE",
 			headers: ADMIN_HEADERS,
 		});
+	});
+
+	it("fails closed when API_KEYS contains malformed JSON", async () => {
+		const malformed = '{"sk_a":{"agent":"x","role":"agent"}';
+		const fragmentReq = new Request("https://art.hh.sb/api/me", {
+			headers: { Authorization: 'Bearer "role":"agent"}' },
+		});
+		const keyReq = new Request("https://art.hh.sb/api/me", {
+			headers: { Authorization: "Bearer sk_a" },
+		});
+
+		expect(await authenticateRequest(fragmentReq, malformed)).toBeNull();
+		expect(await authenticateRequest(keyReq, malformed)).toBeNull();
 	});
 });

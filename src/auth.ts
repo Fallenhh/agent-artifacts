@@ -1,4 +1,5 @@
 import type { AuthIdentity, AuthRole } from "./types.ts";
+import { logError } from "./utils.ts";
 
 interface KeyEntry {
 	secret: string;
@@ -15,9 +16,13 @@ function parseConfiguredKeys(raw: string | undefined): KeyEntry[] {
 	//   {"sk_admin":{"agent":"admin","role":"admin"},"sk_bot":"writer-bot"}
 	if (trimmed.startsWith("{")) {
 		try {
-			const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+			const parsed = JSON.parse(trimmed) as unknown;
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+				logError("auth.api_keys_parse_failed", "API_KEYS JSON must be a plain object");
+				return [];
+			}
 			const entries: KeyEntry[] = [];
-			for (const [secret, value] of Object.entries(parsed)) {
+			for (const [secret, value] of Object.entries(parsed as Record<string, unknown>)) {
 				if (!secret) continue;
 				if (typeof value === "string") {
 					entries.push({ secret, agent: value || "default", role: "admin" });
@@ -31,7 +36,9 @@ function parseConfiguredKeys(raw: string | undefined): KeyEntry[] {
 			}
 			return entries;
 		} catch {
-			// Fall through to plain-string parsing
+			// Fail closed: never fall back to comma-splitting malformed JSON into keys
+			logError("auth.api_keys_parse_failed", "Malformed API_KEYS JSON configuration");
+			return [];
 		}
 	}
 
