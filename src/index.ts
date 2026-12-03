@@ -22,6 +22,20 @@ function htmlResponse(html: string, status = 200, extraHeaders?: Record<string, 
 	});
 }
 
+function buildAttachmentDisposition(filePath: string): string {
+	const rawName = filePath.split("/").pop() || "index.html";
+	const asciiFallback =
+		rawName
+			.replace(/[^\x20-\x7e]/g, "_")
+			.replace(/["\\;\r\n]/g, "_")
+			.trim() || "index.html";
+	const encodedUtf8 = encodeURIComponent(rawName).replace(
+		/[!'()*]/g,
+		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+	);
+	return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
+}
+
 async function serveArtifactObject(
 	env: Env,
 	id: string,
@@ -86,10 +100,7 @@ async function serveArtifactObject(
 		// Sandbox every /raw/ response so SVGs and any active documents cannot run scripts on main origin
 		headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
 		if (isActiveHtmlOrXml) {
-			headers.set(
-				"Content-Disposition",
-				`attachment; filename="${targetPath.split("/").pop() || "index.html"}"`,
-			);
+			headers.set("Content-Disposition", buildAttachmentDisposition(targetPath));
 		}
 	}
 

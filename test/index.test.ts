@@ -446,4 +446,41 @@ describe("Agent Artifacts Worker", () => {
 			headers: ADMIN_HEADERS,
 		});
 	});
+
+	it("encodes non-ASCII and quote-containing HTML filenames safely in Content-Disposition", async () => {
+		const createRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Unicode HTML",
+				files: [
+					{ path: "报告.html", content: "<!doctype html><html><body>你好</body></html>" },
+					{ path: 'quote"name.html', content: "<!doctype html><html><body>q</body></html>" },
+				],
+			}),
+		});
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as { id: string };
+
+		const unicodeRes = await SELF.fetch(
+			`https://art.hh.sb/raw/${created.id}/${encodeURIComponent("报告.html")}`,
+		);
+		expect(unicodeRes.status).toBe(200);
+		const unicodeDisp = unicodeRes.headers.get("Content-Disposition") ?? "";
+		expect(unicodeDisp).toContain("attachment;");
+		expect(unicodeDisp).toContain(`filename*=UTF-8''${encodeURIComponent("报告.html")}`);
+
+		const quoteRes = await SELF.fetch(
+			`https://art.hh.sb/raw/${created.id}/${encodeURIComponent('quote"name.html')}`,
+		);
+		expect(quoteRes.status).toBe(200);
+		const quoteDisp = quoteRes.headers.get("Content-Disposition") ?? "";
+		expect(quoteDisp).toContain('filename="quote_name.html"');
+		expect(quoteDisp).toContain("filename*=UTF-8''quote%22name.html");
+
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
+	});
 });
