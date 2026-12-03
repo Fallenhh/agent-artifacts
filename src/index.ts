@@ -57,9 +57,12 @@ async function serveArtifactObject(
 	}
 
 	const contentType = object.httpMetadata?.contentType || "application/octet-stream";
-	const isHtmlOrSvg =
-		contentType.toLowerCase().includes("text/html") ||
-		contentType.toLowerCase().includes("image/svg+xml");
+	const normalizedMime = contentType.split(";")[0].trim().toLowerCase();
+	const isActiveHtmlOrXml =
+		normalizedMime === "text/html" ||
+		normalizedMime === "application/xhtml+xml" ||
+		normalizedMime === "text/xml" ||
+		normalizedMime === "application/xml";
 
 	const headers = new Headers();
 	headers.set("Content-Type", contentType);
@@ -74,20 +77,20 @@ async function serveArtifactObject(
 	}
 
 	if (mode === "sandbox") {
-		if (isHtmlOrSvg) {
-			// Force opaque null origin even if navigated to directly — blocks XSS against main origin
+		// Force opaque null origin on every /sandbox/ response — blocks XSS against main origin
+		headers.set(
+			"Content-Security-Policy",
+			"sandbox allow-scripts allow-pointer-lock allow-downloads",
+		);
+	} else {
+		// Sandbox every /raw/ response so SVGs and any active documents cannot run scripts on main origin
+		headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
+		if (isActiveHtmlOrXml) {
 			headers.set(
-				"Content-Security-Policy",
-				"sandbox allow-scripts allow-pointer-lock allow-downloads",
+				"Content-Disposition",
+				`attachment; filename="${targetPath.split("/").pop() || "index.html"}"`,
 			);
 		}
-	} else if (contentType.toLowerCase().includes("text/html")) {
-		// Never execute unsandboxed HTML on /raw/; force download or plain-text safety
-		headers.set(
-			"Content-Disposition",
-			`attachment; filename="${targetPath.split("/").pop() || "index.html"}"`,
-		);
-		headers.set("Content-Security-Policy", "sandbox");
 	}
 
 	// Stream body directly from R2 without buffering in Worker memory

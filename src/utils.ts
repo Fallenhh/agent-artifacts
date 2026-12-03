@@ -83,6 +83,14 @@ const MIME_MAP: Record<string, string> = {
 	".csv": "text/csv; charset=utf-8",
 };
 
+const ALLOWED_PROVIDED_MIME: Record<string, string> = {};
+for (const mime of Object.values(MIME_MAP)) {
+	const base = mime.split(";")[0].trim().toLowerCase();
+	if (base !== "text/html" && base !== "image/svg+xml" && !(base in ALLOWED_PROVIDED_MIME)) {
+		ALLOWED_PROVIDED_MIME[base] = mime;
+	}
+}
+
 export function getExtension(filename: string): string {
 	const idx = filename.lastIndexOf(".");
 	if (idx < 0) return "";
@@ -94,8 +102,11 @@ export function guessContentType(filename: string, provided?: string | null): st
 	if (ext && MIME_MAP[ext]) {
 		return MIME_MAP[ext];
 	}
-	if (provided && provided !== "application/octet-stream") {
-		return provided;
+	if (provided) {
+		const base = provided.split(";")[0].trim().toLowerCase();
+		if (base && ALLOWED_PROVIDED_MIME[base]) {
+			return ALLOWED_PROVIDED_MIME[base];
+		}
 	}
 	return "application/octet-stream";
 }

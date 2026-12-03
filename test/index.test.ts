@@ -228,18 +228,64 @@ describe("Agent Artifacts Worker", () => {
 		expect(sandboxResp.headers.get("Content-Security-Policy")).toContain("sandbox allow-scripts");
 		expect(sandboxResp.headers.get("Access-Control-Allow-Origin")).toBe("*");
 
-		// Sibling asset works in sandbox with CORS
+		// Sibling asset works in sandbox with CORS and sandbox CSP
 		const assetResp = await SELF.fetch(
 			`https://art.hh.sb/sandbox/${created.id}/textures/grid.json`,
 		);
 		expect(assetResp.status).toBe(200);
+		expect(assetResp.headers.get("Content-Security-Policy")).toContain("sandbox allow-scripts");
 		expect(await assetResp.json()).toEqual({ ok: true });
 
-		// /raw/ forces attachment & sandbox on HTML so it never executes on main origin
+		// /raw/ forces attachment & strict sandbox CSP on HTML so it never executes on main origin
 		const rawHtmlResp = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/index.html`);
 		expect(rawHtmlResp.status).toBe(200);
 		expect(rawHtmlResp.headers.get("Content-Disposition")).toContain("attachment");
-		expect(rawHtmlResp.headers.get("Content-Security-Policy")).toBe("sandbox");
+		expect(rawHtmlResp.headers.get("Content-Security-Policy")).toBe("sandbox; default-src 'none'");
+
+		// SVG and unallowlisted client MIME types (e.g. XHTML) are sandboxed and cannot execute on main origin
+		const svgXhtmlRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "SVG and XHTML",
+				files: [
+					{
+						path: "icon.svg",
+						content: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+					},
+					{
+						path: "page.xhtml",
+						content_type: "application/xhtml+xml",
+						content: '<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>',
+					},
+				],
+			}),
+		});
+		expect(svgXhtmlRes.status).toBe(201);
+		const svgXhtml = (await svgXhtmlRes.json()) as { id: string };
+
+		const rawSvgResp = await SELF.fetch(`https://art.hh.sb/raw/${svgXhtml.id}/icon.svg`);
+		expect(rawSvgResp.status).toBe(200);
+		expect(rawSvgResp.headers.get("Content-Type")).toBe("image/svg+xml");
+		expect(rawSvgResp.headers.get("Content-Security-Policy")).toBe("sandbox; default-src 'none'");
+
+		const rawXhtmlResp = await SELF.fetch(`https://art.hh.sb/raw/${svgXhtml.id}/page.xhtml`);
+		expect(rawXhtmlResp.status).toBe(200);
+		expect(rawXhtmlResp.headers.get("Content-Type")).toBe("application/octet-stream");
+		expect(rawXhtmlResp.headers.get("Content-Security-Policy")).toBe("sandbox; default-src 'none'");
+
+		const sandboxXhtmlResp = await SELF.fetch(
+			`https://art.hh.sb/sandbox/${svgXhtml.id}/page.xhtml`,
+		);
+		expect(sandboxXhtmlResp.status).toBe(200);
+		expect(sandboxXhtmlResp.headers.get("Content-Security-Policy")).toContain(
+			"sandbox allow-scripts",
+		);
+
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${svgXhtml.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
 
 		// Path traversal in upload rejected
 		const badUpload = await SELF.fetch("https://art.hh.sb/api/artifacts", {
