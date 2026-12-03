@@ -783,27 +783,22 @@ async function handlePatchArtifact(
 		currentFiles = [];
 	}
 
+	const existingPaths = new Set(currentFiles.map((f) => f.path));
 	const fileMap = new Map<string, ArtifactFile>(currentFiles.map((f) => [f.path, f]));
+	const deletedPaths = new Set<string>();
 
-	// Remove requested files
+	// Compute the resulting file list in memory and validate BEFORE mutating R2 or D1
 	if (payload.deleteFiles && payload.deleteFiles.length > 0) {
-		const keysToDelete: string[] = [];
 		for (const p of payload.deleteFiles) {
 			if (fileMap.has(p)) {
 				fileMap.delete(p);
-				keysToDelete.push(r2Key(id, p));
+				deletedPaths.add(p);
 			}
-		}
-		if (keysToDelete.length > 0) {
-			await env.BUCKET.delete(keysToDelete);
 		}
 	}
 
-	// Upsert any provided files
 	for (const file of payload.files) {
-		await env.BUCKET.put(r2Key(id, file.path), file.data, {
-			httpMetadata: { contentType: file.contentType },
-		});
+		deletedPaths.delete(file.path);
 		fileMap.set(file.path, {
 			path: file.path,
 			size: file.data.byteLength,
@@ -857,7 +852,31 @@ async function handlePatchArtifact(
 		expires_at: payload.hasTtlField ? computeExpiresAt(payload.ttlHours) : existing.expires_at,
 	};
 
-	await updateArtifactRow(env.DB, updatedRow);
+	// Upload new/updated files only after validation succeeds
+	const uploadedNewKeys: string[] = [];
+	try {
+		for (const file of payload.files) {
+			const key = r2Key(id, file.path);
+			await env.BUCKET.put(key, file.data, {
+				httpMetadata: { contentType: file.contentType },
+			});
+			if (!existingPaths.has(file.path)) {
+				uploadedNewKeys.push(key);
+			}
+		}
+
+		await updateArtifactRow(env.DB, updatedRow);
+	} catch (err) {
+		if (uploadedNewKeys.length > 0) {
+			await env.BUCKET.delete(uploadedNewKeys);
+		}
+		throw err;
+	}
+
+	// Delete removed files from R2 only after D1 reflects the updated file list
+	if (deletedPaths.size > 0) {
+		await env.BUCKET.delete(Array.from(deletedPaths, (p) => r2Key(id, p)));
+	}
 
 	logInfo("artifact.patched", { id, agent: identity.agent });
 

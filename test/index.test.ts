@@ -385,4 +385,65 @@ describe("Agent Artifacts Worker", () => {
 			headers: ADMIN_HEADERS,
 		});
 	});
+
+	it("validates PATCH file constraints before mutating R2", async () => {
+		const createRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Single File",
+				filename: "only.md",
+				content: "keep me safe",
+			}),
+		});
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as { id: string };
+
+		// Deleting the last remaining file fails with 400 without removing R2 object
+		const badDelete = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "PATCH",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({ delete_files: ["only.md"] }),
+		});
+		expect(badDelete.status).toBe(400);
+
+		const stillThere = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/only.md`);
+		expect(stillThere.status).toBe(200);
+		expect(await stillThere.text()).toBe("keep me safe");
+
+		// Exceeding MAX_FILES_PER_BUNDLE (100) fails with 400 without writing orphaned R2 objects
+		const tooManyFiles = Array.from({ length: 100 }, (_, i) => ({
+			path: `extra-${i}.txt`,
+			content: `file ${i}`,
+		}));
+		const badAdd = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "PATCH",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({ files: tooManyFiles }),
+		});
+		expect(badAdd.status).toBe(400);
+
+		const orphaned = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/extra-0.txt`);
+		expect(orphaned.status).toBe(404);
+
+		// Valid PATCH replacing old file while deleting it succeeds and cleans up the old R2 object
+		const goodPatch = await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "PATCH",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				delete_files: ["only.md"],
+				files: [{ path: "next.md", content: "new content" }],
+			}),
+		});
+		expect(goodPatch.status).toBe(200);
+		expect((await SELF.fetch(`https://art.hh.sb/raw/${created.id}/only.md`)).status).toBe(404);
+		const nextRaw = await SELF.fetch(`https://art.hh.sb/raw/${created.id}/next.md`);
+		expect(nextRaw.status).toBe(200);
+		expect(await nextRaw.text()).toBe("new content");
+
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
+	});
 });
