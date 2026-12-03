@@ -4,6 +4,8 @@ import { escapeHtml, formatBytes } from "./utils.ts";
 
 const REPO_URL = "https://github.com/Fallenhh/agent-artifacts";
 
+const FAVICON_LINK = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">';
+
 const GOOGLE_FONTS = `
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -157,6 +159,7 @@ export function renderGalleryPage(
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>${safeTitle}</title>
+	${FAVICON_LINK}
 	${GOOGLE_FONTS}
 	<style>
 		${buildBaseStyles(theme)}
@@ -838,6 +841,7 @@ export function renderArtifactPage(
 	<meta property="og:url" content="${escapeHtml(artifact.url)}">
 	${ogImage}
 	${isUnlisted ? `<meta name="robots" content="noindex, nofollow">` : ""}
+	${FAVICON_LINK}
 	${GOOGLE_FONTS}
 	${extraHead}
 	<style>
@@ -1237,6 +1241,7 @@ export function renderStatusPage(
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex, nofollow">
 	<title>${code} — ${escapeHtml(siteTitle)}</title>
+	${FAVICON_LINK}
 	${GOOGLE_FONTS}
 	<style>
 		${buildBaseStyles(getTheme())}

@@ -10,6 +10,9 @@ import {
 } from "./utils.ts";
 import { renderArtifactPage, renderGalleryPage, renderStatusPage } from "./views.ts";
 
+const FAVICON_SVG =
+	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="7" fill="#F4EFE5" stroke="#A29B8C" stroke-width="2"/><path fill-rule="evenodd" fill="#1D2124" d="M5.03 46 20.03 8 35.03 46 29.43 46 24.89 34.5 15.17 34.5 10.63 46Z M20.03 22.19 22.91 29.5 17.14 29.5Z"/><path fill-rule="evenodd" fill="#4A6B5D" transform="rotate(180 32 32)" d="M5.03 46 20.03 8 35.03 46 29.43 46 24.89 34.5 15.17 34.5 10.63 46Z M20.03 22.19 22.91 29.5 17.14 29.5Z"/></svg>';
+
 function htmlResponse(html: string, status = 200, extraHeaders?: Record<string, string>): Response {
 	return new Response(html, {
 		status,
@@ -130,6 +133,26 @@ export default {
 					"User-agent: *\nDisallow: /raw/\nDisallow: /sandbox/\nDisallow: /api/\n",
 					{ headers: { "Content-Type": "text/plain; charset=utf-8" } },
 				);
+			}
+
+			// Favicon
+			if (
+				url.pathname === "/favicon.svg" &&
+				(request.method === "GET" || request.method === "HEAD")
+			) {
+				return new Response(request.method === "HEAD" ? null : FAVICON_SVG, {
+					headers: {
+						"Content-Type": "image/svg+xml; charset=utf-8",
+						"Cache-Control": "public, max-age=86400",
+						"X-Content-Type-Options": "nosniff",
+					},
+				});
+			}
+			if (
+				url.pathname === "/favicon.ico" &&
+				(request.method === "GET" || request.method === "HEAD")
+			) {
+				return Response.redirect(`${url.origin}/favicon.svg`, 302);
 			}
 
 			// Public Gallery Homepage

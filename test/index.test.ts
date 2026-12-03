@@ -632,4 +632,23 @@ describe("Agent Artifacts Worker", () => {
 			headers: WRITER_HEADERS,
 		});
 	});
+
+	it("serves the SVG favicon and links it in HTML pages", async () => {
+		const svgRes = await SELF.fetch("https://art.hh.sb/favicon.svg");
+		expect(svgRes.status).toBe(200);
+		expect(svgRes.headers.get("Content-Type")).toContain("image/svg+xml");
+		const svgBody = await svgRes.text();
+		expect(svgBody).toContain('viewBox="0 0 64 64"');
+		expect(svgBody).toContain('fill="#4A6B5D"');
+
+		const icoRes = await SELF.fetch("https://art.hh.sb/favicon.ico", { redirect: "manual" });
+		expect(icoRes.status).toBe(302);
+		expect(icoRes.headers.get("Location")).toBe("https://art.hh.sb/favicon.svg");
+
+		const homeHtml = await (await SELF.fetch("https://art.hh.sb/")).text();
+		expect(homeHtml).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg">');
+
+		const notFoundHtml = await (await SELF.fetch("https://art.hh.sb/nonexistent-page")).text();
+		expect(notFoundHtml).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg">');
+	});
 });
