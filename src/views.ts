@@ -741,12 +741,18 @@ export function renderArtifactPage(
 			<script>
 				const mv = document.getElementById("mv");
 				const clipSelect = document.getElementById("mv-clip");
+				clipSelect.addEventListener("change", () => {
+					mv.animationName = clipSelect.value;
+					mv.play();
+				});
 				mv.addEventListener("load", () => {
 					const anims = mv.availableAnimations || [];
 					if (anims.length > 1) {
 						clipSelect.style.display = "inline-flex";
-						clipSelect.innerHTML = anims.map(a => "<option>" + a + "</option>").join("");
-						clipSelect.addEventListener("change", () => { mv.animationName = clipSelect.value; mv.play(); });
+						clipSelect.replaceChildren(...anims.map((a) => new Option(String(a), String(a))));
+					} else {
+						clipSelect.style.display = "none";
+						clipSelect.replaceChildren();
 					}
 				});
 				document.getElementById("mv-rotate")?.addEventListener("click", () => {

@@ -357,4 +357,32 @@ describe("Agent Artifacts Worker", () => {
 			headers: ADMIN_HEADERS,
 		});
 	});
+
+	it("renders 3D model viewer animation options without innerHTML injection", async () => {
+		const createRes = await SELF.fetch("https://art.hh.sb/api/artifacts", {
+			method: "POST",
+			headers: { ...ADMIN_HEADERS, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				title: "Animated Mesh",
+				filename: "scene.gltf",
+				content: JSON.stringify({
+					asset: { version: "2.0" },
+					animations: [{ name: '<img src=x onerror="alert(1)">' }],
+				}),
+			}),
+		});
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as { id: string; url: string };
+
+		const viewRes = await SELF.fetch(created.url);
+		expect(viewRes.status).toBe(200);
+		const html = await viewRes.text();
+		expect(html).not.toContain("clipSelect.innerHTML");
+		expect(html).toContain("new Option(");
+
+		await SELF.fetch(`https://art.hh.sb/api/artifacts/${created.id}`, {
+			method: "DELETE",
+			headers: ADMIN_HEADERS,
+		});
+	});
 });
