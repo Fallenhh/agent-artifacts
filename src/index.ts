@@ -182,7 +182,12 @@ export default {
 				const dtos = items.map((r) => toArtifactDTO(r, url.origin));
 				const themeOverride = url.searchParams.get("theme");
 				return htmlResponse(
-					renderGalleryPage(siteTitle, dtos, { type, q, tag, theme: themeOverride ?? undefined }),
+					renderGalleryPage(siteTitle, dtos, {
+						q,
+						tag,
+						theme: themeOverride ?? undefined,
+						basePath: url.pathname === "/gallery" ? "/gallery" : "/",
+					}),
 				);
 			}
 

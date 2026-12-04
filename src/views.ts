@@ -109,32 +109,12 @@ function formatDate(iso: string): string {
 export function renderGalleryPage(
 	siteTitle: string,
 	items: ArtifactDTO[],
-	filters: { type?: string; q?: string; tag?: string; theme?: string },
+	filters: { q?: string; tag?: string; theme?: string; basePath?: string },
 ): string {
 	const theme = getTheme(filters.theme);
 	const safeTitle = escapeHtml(siteTitle);
-	const activeType = filters.type || "";
 	const safeQ = escapeHtml(filters.q || "");
-
-	const typeTabs: Array<{ value: string; label: string }> = [
-		{ value: "", label: "All" },
-		{ value: "markdown", label: "Writings" },
-		{ value: "html", label: "3D / HTML" },
-		{ value: "model3d", label: "3D Models" },
-		{ value: "image", label: "Images" },
-		{ value: "bundle", label: "Bundles" },
-	];
-
-	const tabsHtml = typeTabs
-		.map((tab) => {
-			const params = new URLSearchParams();
-			if (tab.value) params.set("type", tab.value);
-			if (filters.q) params.set("q", filters.q);
-			const href = params.toString() ? `/?${params.toString()}` : "/";
-			const isActive = activeType === tab.value;
-			return `<a class="tab ${isActive ? "active" : ""}" href="${escapeHtml(href)}">${escapeHtml(tab.label)}</a>`;
-		})
-		.join("");
+	const basePath = filters.basePath === "/gallery" ? "/gallery" : "/";
 
 	const listHtml =
 		items.length === 0
@@ -182,7 +162,6 @@ export function renderGalleryPage(
 			letter-spacing: -0.02em;
 			color: var(--ink-strong);
 		}
-		.hero h1 a { color: inherit; text-decoration: none; }
 		.controls {
 			display: flex;
 			flex-wrap: wrap;
@@ -194,17 +173,10 @@ export function renderGalleryPage(
 			border-bottom: 1px solid var(--rule-strong);
 			font-family: var(--font-sans);
 		}
-		.tabs { display: flex; gap: 18px; flex-wrap: wrap; }
-		.tab {
-			font-size: 13.5px;
-			font-weight: 500;
+		.gallery-count {
+			font-size: 13px;
 			color: var(--muted);
-			text-decoration: none;
-			padding-bottom: 4px;
-			border-bottom: 1.5px solid transparent;
 		}
-		.tab:hover { color: var(--ink-strong); }
-		.tab.active { color: var(--ink-strong); border-bottom-color: var(--ink-strong); }
 		.search-form { display: flex; gap: 8px; align-items: center; }
 		.search-input {
 			padding: 6px 11px;
@@ -284,19 +256,18 @@ export function renderGalleryPage(
 <body>
 	<main class="container">
 		<section class="hero">
-			<h1><a href="/">${safeTitle}</a></h1>
+			<h1>${safeTitle}</h1>
 		</section>
 		<section class="controls">
-			<nav class="tabs">${tabsHtml}</nav>
-			<form class="search-form" method="get" action="/">
-				${activeType ? `<input type="hidden" name="type" value="${escapeHtml(activeType)}">` : ""}
+			<span class="gallery-count">${items.length} ${items.length === 1 ? "item" : "items"}</span>
+			<form class="search-form" method="get" action="${escapeHtml(basePath)}">
 				<input class="search-input" type="search" name="q" value="${safeQ}" placeholder="Search...">
 				<button class="btn" type="submit">Search</button>
 			</form>
 		</section>
 		${listHtml}
 		<footer class="site-footer">
-			<span>${FOOTER_ICON}Published via <a href="${REPO_URL}" target="_blank" rel="noopener">Agent Artifacts</a></span>
+			<span>${FOOTER_ICON}Agent Artifacts</span>
 			<span>AI-generated writings, figures &amp; 3D scenes</span>
 		</footer>
 	</main>
