@@ -2,7 +2,7 @@ import type { ThemeId } from "./themes.ts";
 
 export type ArtifactType = "markdown" | "html" | "image" | "model3d" | "bundle";
 
-export type Visibility = "unlisted" | "public";
+export type Visibility = "unlisted" | "published";
 
 export type AuthRole = "admin" | "agent";
 
@@ -38,6 +38,7 @@ export interface ArtifactRow {
 
 export interface ArtifactDTO {
 	id: string;
+	slug: string;
 	title: string;
 	description: string;
 	type: ArtifactType;

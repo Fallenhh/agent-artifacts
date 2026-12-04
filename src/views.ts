@@ -139,8 +139,8 @@ export function renderGalleryPage(
 	const listHtml =
 		items.length === 0
 			? `<div class="empty">
-				<div class="empty-title">No public artifacts yet</div>
-				<p>Publish your first artifact with <code>artpub publish file.md --public</code>.</p>
+				<div class="empty-title">No published artifacts yet</div>
+				<p>Publish your first artifact with <code>aa publish file.md --published --slug my-post</code>.</p>
 			</div>`
 			: `<div class="entries">${items
 					.map((item) => {

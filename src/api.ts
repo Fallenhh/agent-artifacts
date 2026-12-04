@@ -29,12 +29,15 @@ import {
 	pickEntryFile,
 	r2Key,
 	sanitizeRelativePath,
+	sanitizeSlug,
+	slugifyTitle,
 	toArtifactDTO,
 } from "./utils.ts";
 
 const MAX_FILES_PER_BUNDLE = 100;
 
 interface ParsedUploadPayload {
+	slug?: string;
 	title?: string;
 	description?: string;
 	type?: string;
@@ -185,6 +188,7 @@ async function parseMultipartUpload(
 	return {
 		ok: true,
 		payload: {
+			slug: getStr("slug"),
 			title: getStr("title"),
 			description: getStr("description"),
 			type: getStr("type"),
@@ -337,6 +341,7 @@ async function parseJsonUpload(
 	return {
 		ok: true,
 		payload: {
+			slug: typeof body.slug === "string" ? body.slug : undefined,
 			title: typeof body.title === "string" ? body.title : undefined,
 			description: typeof body.description === "string" ? body.description : undefined,
 			type: typeof body.type === "string" ? body.type : undefined,
@@ -443,7 +448,7 @@ export async function handleApiRequest(request: Request, env: Env, url: URL): Pr
 	}
 
 	// /api/artifacts/:id
-	const itemMatch = /^\/api\/artifacts\/([A-Za-z0-9_-]{4,32})$/.exec(path);
+	const itemMatch = /^\/api\/artifacts\/([A-Za-z0-9_-]{2,64})$/.exec(path);
 	if (itemMatch) {
 		const id = itemMatch[1];
 		if (method === "GET") {
@@ -486,12 +491,12 @@ async function handleListArtifacts(request: Request, env: Env, url: URL): Promis
 	const requestedVisibility = url.searchParams.get("visibility");
 	const requestedAgent = url.searchParams.get("agent")?.trim() || undefined;
 
-	let visibility: Visibility | "all" = "public";
+	let visibility: Visibility | "all" = "published";
 	let agentFilter: string | undefined = requestedAgent;
 
 	if (identity) {
 		if (
-			requestedVisibility === "public" ||
+			requestedVisibility === "published" ||
 			requestedVisibility === "unlisted" ||
 			requestedVisibility === "all"
 		) {
@@ -500,19 +505,19 @@ async function handleListArtifacts(request: Request, env: Env, url: URL): Promis
 			visibility = "all";
 		}
 
-		// Agent-scoped keys can list all of their own artifacts (public + unlisted),
-		// or list everyone's public artifacts when visibility=public & scope=public
+		// Agent-scoped keys can list all of their own artifacts (published + unlisted),
+		// or list everyone's published artifacts when visibility=published & scope=published
 		if (identity.role === "agent") {
 			const scope = url.searchParams.get("scope");
-			if (scope === "public" && visibility === "public") {
+			if (scope === "published" && visibility === "published") {
 				agentFilter = requestedAgent;
 			} else {
 				agentFilter = identity.agent;
 			}
 		}
 	} else {
-		// Unauthenticated callers can only ever browse public artifacts
-		visibility = "public";
+		// Unauthenticated callers can only ever browse published artifacts
+		visibility = "published";
 	}
 
 	const result = await listArtifacts(env.DB, {
@@ -542,6 +547,42 @@ async function handleGetArtifact(env: Env, url: URL, id: string): Promise<Respon
 	return jsonResponse({ artifact: toArtifactDTO(row, url.origin) });
 }
 
+async function resolveUniqueSlug(
+	db: D1Database,
+	requestedSlug: string | undefined,
+	title: string,
+	entryPath: string,
+): Promise<{ ok: true; slug: string } | { ok: false; error: string; status: number }> {
+	if (requestedSlug !== undefined && requestedSlug.trim() !== "") {
+		const clean = sanitizeSlug(requestedSlug);
+		if (!clean) {
+			return {
+				ok: false,
+				error:
+					"Invalid slug. Use 2-64 lowercase letters, digits, '-' or '_', and avoid reserved names.",
+				status: 400,
+			};
+		}
+		const existing = await getArtifactById(db, clean);
+		if (existing) {
+			return { ok: false, error: `Slug already exists: ${clean}`, status: 409 };
+		}
+		return { ok: true, slug: clean };
+	}
+
+	const base = slugifyTitle(title, entryPath);
+	if (!(await getArtifactById(db, base))) {
+		return { ok: true, slug: base };
+	}
+	for (let n = 2; n <= 10; n++) {
+		const candidate = `${base}-${n}`;
+		if (!(await getArtifactById(db, candidate))) {
+			return { ok: true, slug: candidate };
+		}
+	}
+	return { ok: true, slug: `${base}-${generateId(4).toLowerCase()}` };
+}
+
 async function handleCreateArtifact(request: Request, env: Env, url: URL): Promise<Response> {
 	const identity = await authenticateRequest(request, env.API_KEYS);
 	if (!identity) {
@@ -559,7 +600,6 @@ async function handleCreateArtifact(request: Request, env: Env, url: URL): Promi
 		return jsonResponse({ error: "At least one file or inline 'content' is required" }, 400);
 	}
 
-	const id = generateId(10);
 	const entryFile = pickEntryFile(payload.files, payload.entryFile);
 	const entryObj = payload.files.find((f) => f.path === entryFile) ?? payload.files[0];
 	const type = inferArtifactType(
@@ -569,6 +609,11 @@ async function handleCreateArtifact(request: Request, env: Env, url: URL): Promi
 		payload.type,
 	);
 	const title = (payload.title?.trim() || entryObj.path).slice(0, 200);
+	const slugRes = await resolveUniqueSlug(env.DB, payload.slug, title, entryObj.path);
+	if (!slugRes.ok) {
+		return jsonResponse({ error: slugRes.error }, slugRes.status);
+	}
+	const id = slugRes.slug;
 	const description = (payload.description?.trim() || "").slice(0, 2000);
 	const visibility = payload.visibility ?? "unlisted";
 	const tags = payload.tags ?? [];
@@ -627,6 +672,7 @@ async function handleCreateArtifact(request: Request, env: Env, url: URL): Promi
 		return jsonResponse(
 			{
 				id: dto.id,
+				slug: dto.slug,
 				url: dto.url,
 				raw_url: dto.raw_url,
 				sandbox_url: dto.sandbox_url,
@@ -743,6 +789,7 @@ async function handlePutArtifact(
 	const dto = toArtifactDTO(updatedRow, url.origin);
 	return jsonResponse({
 		id: dto.id,
+		slug: dto.slug,
 		url: dto.url,
 		raw_url: dto.raw_url,
 		sandbox_url: dto.sandbox_url,
@@ -883,6 +930,7 @@ async function handlePatchArtifact(
 	const dto = toArtifactDTO(updatedRow, url.origin);
 	return jsonResponse({
 		id: dto.id,
+		slug: dto.slug,
 		url: dto.url,
 		raw_url: dto.raw_url,
 		sandbox_url: dto.sandbox_url,

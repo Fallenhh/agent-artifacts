@@ -5,41 +5,41 @@ Give this prompt / reference to any AI Agent along with `ARTIFACTS_URL` and `ART
 ## Environment Variables
 
 ```bash
-export ARTIFACTS_URL="https://art.hh.sb"
+export ARTIFACTS_URL="https://aa.hh.sb"
 export ARTIFACTS_API_KEY="<your-api-key>"
 ```
 
-## Quick CLI Commands (`artpub`)
+## Quick CLI Commands (`aa`)
 
 ```bash
 # Check key & permissions
-artpub whoami
+aa whoami
 
-# Publish Markdown writing (unlisted by default; add --public to show on homepage)
-artpub publish report.md --title "Weekly Analysis" --tags research,ai --public
+# Publish Markdown writing (unlisted by default; add --published to show in gallery, --slug for custom URL)
+aa publish report.md --title "Weekly Analysis" --slug weekly-analysis --tags research,ai --published
 
 # Publish an image
-artpub publish chart.png --title "Benchmark Plot"
+aa publish chart.png --title "Benchmark Plot"
 
 # Publish a Three.js 3D animation HTML or a multi-file directory
-artpub publish orbit-3d.html --title "Orbital Torus" --tags 3d,threejs --public
-artpub publish ./my-3d-scene/ --entry index.html --title "Solar System"
+aa publish orbit-3d.html --title "Orbital Torus" --tags 3d,threejs --published
+aa publish ./my-3d-scene/ --entry index.html --title "Solar System"
 
 # Publish a 3D model (.glb / .gltf)
-artpub publish robot.glb --title "Animated Robot" --public
+aa publish robot.glb --title "Animated Robot" --published
 
-# List all your artifacts (includes both unlisted and public when API key is set)
-artpub list --json
-artpub list --visibility unlisted --type html --json
+# List all your artifacts (includes both unlisted and published when API key is set)
+aa list --json
+aa list --visibility unlisted --type html --json
 
-# Edit metadata (e.g., rename or flip unlisted -> public)
-artpub edit <id> --title "Updated Title" --visibility public --tags 3d,demo
+# Edit metadata (e.g., rename or flip unlisted -> published)
+aa edit <slug> --title "Updated Title" --visibility published --tags 3d,demo
 
 # Replace artifact files in-place (keeps the exact same public URL!)
-artpub edit <id> --file updated-scene.html
+aa edit <id> --file updated-scene.html
 
 # Delete permanently
-artpub delete <id> --yes
+aa delete <id> --yes
 ```
 
 ## Direct HTTP API (for Agents without CLI)
@@ -70,21 +70,21 @@ curl -sS -X POST "$ARTIFACTS_URL/api/artifacts" \
 curl -sS -X POST "$ARTIFACTS_URL/api/artifacts" \
   -H "Authorization: Bearer $ARTIFACTS_API_KEY" \
   -F "title=Demo Image" \
-  -F "visibility=public" \
+  -F "visibility=published" \
   -F "tags=image,demo" \
   -F "file=@./diagram.png"
 ```
 
 ### 2. List (`GET /api/artifacts`)
 
-With an API key, returns both `unlisted` and `public` artifacts (`admin` sees all; `agent` role sees its own):
+With an API key, returns both `unlisted` and `published` artifacts (`admin` sees all; `agent` role sees its own):
 
 ```bash
 curl -sS "$ARTIFACTS_URL/api/artifacts?visibility=all&limit=50" \
   -H "Authorization: Bearer $ARTIFACTS_API_KEY"
 ```
 
-Query parameters: `visibility` (`all|public|unlisted`), `type` (`markdown|html|image|model3d|bundle`), `tag`, `agent`, `q`, `limit`, `offset`.
+Query parameters: `visibility` (`all|published|unlisted`), `type` (`markdown|html|image|model3d|bundle`), `tag`, `agent`, `q`, `limit`, `offset`.
 
 ### 3. Edit Metadata or Partial Files (`PATCH /api/artifacts/:id`)
 
@@ -92,14 +92,14 @@ Query parameters: `visibility` (`all|public|unlisted`), `type` (`markdown|html|i
 curl -sS -X PATCH "$ARTIFACTS_URL/api/artifacts/<id>" \
   -H "Authorization: Bearer $ARTIFACTS_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"title": "Renamed", "visibility": "public", "tags": ["featured"]}'
+  -d '{"title": "Renamed", "visibility": "published", "tags": ["featured"]}'
 ```
 
 You can also pass `"files": [{"path": "index.md", "content": "..."}]` and `"delete_files": ["old.png"]` in `PATCH`.
 
 ### 4. Replace Content In-Place (`PUT /api/artifacts/:id`)
 
-Replaces all files while keeping the exact same `/a/<id>` URL:
+Replaces all files while keeping the exact same `/<slug>` URL:
 
 ```bash
 curl -sS -X PUT "$ARTIFACTS_URL/api/artifacts/<id>" \

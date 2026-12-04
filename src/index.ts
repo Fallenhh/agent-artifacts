@@ -2,6 +2,7 @@ import { handleApiRequest } from "./api.ts";
 import { getArtifactById, listArtifacts } from "./db.ts";
 import {
 	isExpired,
+	isReservedRootSegment,
 	jsonResponse,
 	logError,
 	r2Key,
@@ -155,8 +156,8 @@ export default {
 				return Response.redirect(`${url.origin}/favicon.svg`, 302);
 			}
 
-			// Public Gallery Homepage
-			if (url.pathname === "/" && request.method === "GET") {
+			// Published Gallery Homepage (/ and /gallery)
+			if ((url.pathname === "/" || url.pathname === "/gallery") && request.method === "GET") {
 				const typeParam = url.searchParams.get("type");
 				const type =
 					typeParam === "markdown" ||
@@ -170,7 +171,7 @@ export default {
 				const tag = url.searchParams.get("tag")?.trim() || undefined;
 
 				const { items } = await listArtifacts(env.DB, {
-					visibility: "public",
+					visibility: "published",
 					type,
 					q,
 					tag,
@@ -185,9 +186,31 @@ export default {
 				);
 			}
 
-			// Public Artifact Viewer: /a/:id
-			const viewMatch = /^\/a\/([A-Za-z0-9_-]{4,32})\/?$/.exec(url.pathname);
-			if (viewMatch && request.method === "GET") {
+			// Legacy /a/:id redirect to direct /:slug URL
+			const legacyViewMatch = /^\/a\/([A-Za-z0-9_-]{2,64})\/?$/.exec(url.pathname);
+			if (legacyViewMatch && request.method === "GET") {
+				return Response.redirect(`${url.origin}/${legacyViewMatch[1]}${url.search}`, 301);
+			}
+
+			// Raw file streaming: /raw/:id or /raw/:id/*
+			const rawMatch = /^\/raw\/([A-Za-z0-9_-]{2,64})(?:\/(.*))?$/.exec(url.pathname);
+			if (rawMatch && (request.method === "GET" || request.method === "HEAD")) {
+				return await serveArtifactObject(env, rawMatch[1], rawMatch[2], "raw");
+			}
+
+			// Sandboxed bundle execution: /sandbox/:id or /sandbox/:id/*
+			const sandboxMatch = /^\/sandbox\/([A-Za-z0-9_-]{2,64})(?:\/(.*))?$/.exec(url.pathname);
+			if (sandboxMatch && (request.method === "GET" || request.method === "HEAD")) {
+				// Redirect /sandbox/:id (without trailing slash) to /sandbox/:id/ so relative asset paths resolve properly
+				if (sandboxMatch[2] === undefined && !url.pathname.endsWith("/")) {
+					return Response.redirect(`${url.origin}/sandbox/${sandboxMatch[1]}/`, 302);
+				}
+				return await serveArtifactObject(env, sandboxMatch[1], sandboxMatch[2], "sandbox");
+			}
+
+			// Direct Artifact Viewer: /:slug
+			const viewMatch = /^\/([A-Za-z0-9_-]{2,64})\/?$/.exec(url.pathname);
+			if (viewMatch && !isReservedRootSegment(viewMatch[1]) && request.method === "GET") {
 				const row = await getArtifactById(env.DB, viewMatch[1]);
 				if (!row) {
 					return htmlResponse(
@@ -219,22 +242,6 @@ export default {
 					extraHeaders["X-Robots-Tag"] = "noindex, nofollow";
 				}
 				return htmlResponse(renderArtifactPage(siteTitle, dto, themeOverride), 200, extraHeaders);
-			}
-
-			// Raw file streaming: /raw/:id or /raw/:id/*
-			const rawMatch = /^\/raw\/([A-Za-z0-9_-]{4,32})(?:\/(.*))?$/.exec(url.pathname);
-			if (rawMatch && (request.method === "GET" || request.method === "HEAD")) {
-				return await serveArtifactObject(env, rawMatch[1], rawMatch[2], "raw");
-			}
-
-			// Sandboxed bundle execution: /sandbox/:id or /sandbox/:id/*
-			const sandboxMatch = /^\/sandbox\/([A-Za-z0-9_-]{4,32})(?:\/(.*))?$/.exec(url.pathname);
-			if (sandboxMatch && (request.method === "GET" || request.method === "HEAD")) {
-				// Redirect /sandbox/:id (without trailing slash) to /sandbox/:id/ so relative asset paths resolve properly
-				if (sandboxMatch[2] === undefined && !url.pathname.endsWith("/")) {
-					return Response.redirect(`${url.origin}/sandbox/${sandboxMatch[1]}/`, 302);
-				}
-				return await serveArtifactObject(env, sandboxMatch[1], sandboxMatch[2], "sandbox");
 			}
 
 			return htmlResponse(

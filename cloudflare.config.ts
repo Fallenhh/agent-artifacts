@@ -8,7 +8,7 @@ export default defineConfig({
 		compatibilityDate: "2026-11-30",
 		compatibilityFlags: ["nodejs_compat"],
 		entrypoint,
-		domains: ["art.hh.sb"],
+		domains: ["aa.hh.sb"],
 		observability: {
 			enabled: true,
 			logs: {

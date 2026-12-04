@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-artpub — Lightweight zero-dependency CLI for the Agent Artifacts service.
+aa — Lightweight zero-dependency CLI for the Agent Artifacts service.
 
 Supports:
-  artpub config set --url https://art.hh.sb --key <API_KEY>
-  artpub whoami
-  artpub publish <file-or-dir> [--title ...] [--desc ...] [--public] [--tags a,b] [--type ...] [--entry ...] [--ttl HOURS] [--json]
-  artpub list [--visibility all|public|unlisted] [--type ...] [--tag ...] [--agent ...] [--q ...] [--limit N] [--json]
-  artpub get <id> [--json]
-  artpub edit <id> [--title ...] [--desc ...] [--visibility public|unlisted] [--tags ...] [--ttl HOURS] [--file <file-or-dir>] [--json]
-  artpub delete <id> [--yes] [--json]
+  aa config set --url https://aa.hh.sb --key <API_KEY>
+  aa whoami
+  aa publish <file-or-dir> [--title ...] [--desc ...] [--slug ...] [--published] [--tags a,b] [--type ...] [--entry ...] [--ttl HOURS] [--json]
+  aa list [--visibility all|published|unlisted] [--type ...] [--tag ...] [--agent ...] [--q ...] [--limit N] [--json]
+  aa get <id> [--json]
+  aa edit <id> [--title ...] [--desc ...] [--visibility published|unlisted] [--tags ...] [--ttl HOURS] [--file <file-or-dir>] [--json]
+  aa delete <id> [--yes] [--json]
 """
 
 from __future__ import annotations
@@ -26,7 +26,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-CONFIG_PATH = Path.home() / ".config" / "artpub" / "config.json"
+CONFIG_PATH = Path.home() / ".config" / "aa" / "config.json"
+LEGACY_CONFIG_PATH = Path.home() / ".config" / "artpub" / "config.json"
 IGNORED_NAMES = {".DS_Store", ".git", "node_modules", "__pycache__", ".venv", "Thumbs.db"}
 
 EXTRA_MIMES = {
@@ -42,9 +43,10 @@ EXTRA_MIMES = {
 
 def load_config() -> dict[str, str]:
     cfg: dict[str, str] = {}
-    if CONFIG_PATH.exists():
+    config_file = CONFIG_PATH if CONFIG_PATH.exists() else LEGACY_CONFIG_PATH
+    if config_file.exists():
         try:
-            data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            data = json.loads(config_file.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 cfg = {str(k): str(v) for k, v in data.items() if v is not None}
         except Exception:
@@ -72,7 +74,7 @@ def resolve_connection(args: argparse.Namespace) -> tuple[str, str]:
     base_url = (getattr(args, "url", None) or cfg.get("url") or "").rstrip("/")
     api_key = getattr(args, "key", None) or cfg.get("key") or ""
     if not base_url:
-        sys.exit("Error: Missing service URL. Set ARTIFACTS_URL or run: artpub config set --url https://art.hh.sb")
+        sys.exit("Error: Missing service URL. Set ARTIFACTS_URL or run: aa config set --url https://aa.hh.sb")
     return base_url, api_key
 
 
@@ -108,7 +110,7 @@ def build_multipart(
     fields: list[tuple[str, str]],
     files: list[tuple[str, Path]],
 ) -> tuple[bytes, str]:
-    boundary = f"----artpub-{uuid.uuid4().hex}"
+    boundary = f"----aa-{uuid.uuid4().hex}"
     chunks: list[bytes] = []
 
     for name, value in fields:
@@ -147,7 +149,7 @@ def api_request(
     body: bytes | None = None,
     content_type: str | None = None,
 ) -> Any:
-    headers: dict[str, str] = {"Accept": "application/json", "User-Agent": "artpub/1.0"}
+    headers: dict[str, str] = {"Accept": "application/json", "User-Agent": "aa/1.0"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     if content_type:
@@ -186,7 +188,7 @@ def cmd_config(args: argparse.Namespace) -> None:
 def cmd_whoami(args: argparse.Namespace) -> None:
     base_url, api_key = resolve_connection(args)
     if not api_key:
-        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: aa config set --key <KEY>")
     data = api_request("GET", f"{base_url}/api/me", api_key)
     print(json.dumps(data, indent=2, ensure_ascii=False))
 
@@ -206,10 +208,12 @@ def cmd_themes(args: argparse.Namespace) -> None:
 def cmd_publish(args: argparse.Namespace) -> None:
     base_url, api_key = resolve_connection(args)
     if not api_key:
-        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: aa config set --key <KEY>")
 
     files = collect_files(Path(args.path))
     fields: list[tuple[str, str]] = []
+    if args.slug:
+        fields.append(("slug", args.slug))
     if args.title:
         fields.append(("title", args.title))
     if args.desc:
@@ -218,8 +222,8 @@ def cmd_publish(args: argparse.Namespace) -> None:
         fields.append(("type", args.type))
     if args.entry:
         fields.append(("entry_file", args.entry))
-    if args.public:
-        fields.append(("visibility", "public"))
+    if args.published:
+        fields.append(("visibility", "published"))
     elif args.unlisted:
         fields.append(("visibility", "unlisted"))
     if args.tags:
@@ -266,7 +270,7 @@ def cmd_list(args: argparse.Namespace) -> None:
     items = data.get("items", [])
     print(f"Total: {data.get('total', len(items))} (showing {len(items)})")
     for item in items:
-        vis = "PUBLIC  " if item["visibility"] == "public" else "UNLISTED"
+        vis = "PUBLISHED" if item["visibility"] == "published" else "UNLISTED "
         print(
             f"  {item['id']}  [{vis}]  ({item['type']:8s})  {item['title']}  —  {item['url']}"
         )
@@ -281,7 +285,7 @@ def cmd_get(args: argparse.Namespace) -> None:
 def cmd_edit(args: argparse.Namespace) -> None:
     base_url, api_key = resolve_connection(args)
     if not api_key:
-        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: aa config set --key <KEY>")
 
     endpoint = f"{base_url}/api/artifacts/{urllib.parse.quote(args.id)}"
 
@@ -341,7 +345,7 @@ def cmd_edit(args: argparse.Namespace) -> None:
 def cmd_delete(args: argparse.Namespace) -> None:
     base_url, api_key = resolve_connection(args)
     if not api_key:
-        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: artpub config set --key <KEY>")
+        sys.exit("Error: Missing API key. Set ARTIFACTS_API_KEY or run: aa config set --key <KEY>")
     if not args.yes:
         ans = input(f"Delete artifact {args.id}? [y/N] ").strip().lower()
         if ans not in {"y", "yes"}:
@@ -355,7 +359,7 @@ def cmd_delete(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="artpub", description="Publish and manage AI agent artifacts")
+    parser = argparse.ArgumentParser(prog="aa", description="Publish and manage AI agent artifacts")
     parser.add_argument("--url", help="Override ARTIFACTS_URL")
     parser.add_argument("--key", help="Override ARTIFACTS_API_KEY")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -379,14 +383,15 @@ def main() -> None:
     p_th.set_defaults(func=cmd_themes)
 
     # publish
-    p_pub = sub.add_parser("publish", help="Upload a file or directory as a public/unlisted artifact")
+    p_pub = sub.add_parser("publish", help="Upload a file or directory as a published/unlisted artifact")
     p_pub.add_argument("path", help="File or directory to upload")
+    p_pub.add_argument("--slug", help="Custom readable URL slug (e.g. my-post)")
     p_pub.add_argument("--title", help="Artifact title")
     p_pub.add_argument("--desc", help="Short description")
     p_pub.add_argument("--type", choices=["markdown", "html", "image", "model3d", "bundle"])
     p_pub.add_argument("--entry", help="Entry file inside a multi-file directory")
     vis_group = p_pub.add_mutually_exclusive_group()
-    vis_group.add_argument("--public", action="store_true", help="List in public gallery")
+    vis_group.add_argument("--published", action="store_true", help="Publish to the gallery")
     vis_group.add_argument("--unlisted", action="store_true", help="Unlisted link only (default)")
     p_pub.add_argument("--tags", help="Comma-separated tags (e.g. 3d,threejs)")
     p_pub.add_argument("--theme", choices=["tml", "obsidian", "swiss"], help="Viewer theme (default: tml)")
@@ -397,7 +402,7 @@ def main() -> None:
 
     # list
     p_ls = sub.add_parser("list", help="List artifacts (includes unlisted when authenticated)")
-    p_ls.add_argument("--visibility", choices=["all", "public", "unlisted"])
+    p_ls.add_argument("--visibility", choices=["all", "published", "unlisted"])
     p_ls.add_argument("--type", choices=["markdown", "html", "image", "model3d", "bundle"])
     p_ls.add_argument("--tag")
     p_ls.add_argument("--agent")
@@ -418,7 +423,7 @@ def main() -> None:
     p_edit.add_argument("id")
     p_edit.add_argument("--title")
     p_edit.add_argument("--desc")
-    p_edit.add_argument("--visibility", choices=["public", "unlisted"])
+    p_edit.add_argument("--visibility", choices=["published", "unlisted"])
     p_edit.add_argument("--theme", choices=["tml", "obsidian", "swiss"], help="Switch viewer theme")
     p_edit.add_argument("--tags", help="Comma-separated tags (replaces existing tags)")
     p_edit.add_argument("--type", choices=["markdown", "html", "image", "model3d", "bundle"])

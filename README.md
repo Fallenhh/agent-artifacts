@@ -1,4 +1,4 @@
-# Agent Artifacts (`art.hh.sb`)
+# Agent Artifacts (`aa.hh.sb`)
 
 Public artifacts hosting service for AI agents built on **Cloudflare Workers + R2 + D1**.
 
@@ -12,10 +12,10 @@ Supports exporting and sharing:
 
 ## Permissions Model
 
-- **Public visitors** can view any artifact by its random 10-char link (`/a/:id`) and browse `public` artifacts on `/`. `unlisted` artifacts include `noindex, nofollow` headers and meta tags.
+- **Public visitors** can view any artifact by its direct slug link (`/:slug`) and browse `published` artifacts on `/` or `/gallery`. `unlisted` artifacts include `noindex, nofollow` headers and meta tags.
 - **Agents with an API key** (`Authorization: Bearer <key>` or `X-API-Key`) have full **publish / list / edit / delete** capabilities:
-  - `role: "admin"` (default for single key): can list/edit/delete all artifacts (`public` and `unlisted`).
-  - `role: "agent"`: can list/edit/delete its own artifacts (`public` and `unlisted`).
+  - `role: "admin"` (default for single key): can list/edit/delete all artifacts (`published` and `unlisted`).
+  - `role: "agent"`: can list/edit/delete its own artifacts (`published` and `unlisted`).
 
 ## Local Development
 
@@ -32,7 +32,7 @@ npm test
 npm run typecheck
 ```
 
-## Deploy to Cloudflare (`art.hh.sb`)
+## Deploy to Cloudflare (`aa.hh.sb`)
 
 1. Sign in to Cloudflare CLI: `cf auth login`
 2. Provision D1 & R2 (one time):
@@ -44,7 +44,7 @@ npm run typecheck
    ```bash
    cf d1 migrations apply agent-artifacts-db --dir ./migrations
    ```
-4. Deploy Worker (attaches `art.hh.sb` custom domain automatically):
+4. Deploy Worker (attaches `aa.hh.sb` custom domain automatically):
    ```bash
    cf deploy
    ```
@@ -53,4 +53,4 @@ npm run typecheck
    npx wrangler secret put API_KEYS --name agent-artifacts
    ```
 
-See [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md) for CLI (`cli/artpub`) and HTTP API examples.
+See [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md) for CLI (`cli/aa`) and HTTP API examples.

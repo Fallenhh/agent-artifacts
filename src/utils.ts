@@ -29,6 +29,59 @@ export function generateId(length = 10): string {
 	return result;
 }
 
+const RESERVED_SLUGS = new Set(["health", "api", "raw", "sandbox", "gallery", "a"]);
+
+/**
+ * Validate and normalize an explicit URL slug (2-64 chars, lowercase alphanumeric with - or _).
+ */
+export function sanitizeSlug(raw: string): string | null {
+	const normalized = raw.trim().toLowerCase();
+	if (!/^[a-z0-9][a-z0-9_-]{0,62}[a-z0-9]$/.test(normalized)) {
+		return null;
+	}
+	if (RESERVED_SLUGS.has(normalized)) {
+		return null;
+	}
+	return normalized;
+}
+
+function toSlugPart(input: string): string {
+	return input
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 48)
+		.replace(/-+$/g, "");
+}
+
+/**
+ * Derive a clean, human-readable slug from a title or fallback filename.
+ */
+export function slugifyTitle(title: string, fallbackFilename?: string): string {
+	const fromTitle = toSlugPart(title);
+	if (fromTitle.length >= 2 && !RESERVED_SLUGS.has(fromTitle)) {
+		return fromTitle;
+	}
+	if (fallbackFilename) {
+		const baseName =
+			fallbackFilename
+				.split("/")
+				.pop()
+				?.replace(/\.[^.]+$/, "") || "";
+		const fromFile = toSlugPart(baseName);
+		if (fromFile.length >= 2 && fromFile !== "index" && !RESERVED_SLUGS.has(fromFile)) {
+			return fromFile;
+		}
+	}
+	return `post-${generateId(6).toLowerCase()}`;
+}
+
+export function isReservedRootSegment(segment: string): boolean {
+	return RESERVED_SLUGS.has(segment.toLowerCase());
+}
+
 /**
  * Sanitize a relative file path inside an artifact bundle.
  * Rejects traversal (".."), leading slashes, null bytes, and empty segments.
@@ -196,7 +249,7 @@ export function normalizeTags(raw: unknown): string[] {
 }
 
 export function parseVisibility(raw: unknown, fallback: Visibility = "unlisted"): Visibility {
-	if (raw === "public" || raw === "unlisted") return raw;
+	if (raw === "published" || raw === "unlisted") return raw;
 	return fallback;
 }
 
@@ -243,6 +296,7 @@ export function toArtifactDTO(row: ArtifactRow, origin: string): ArtifactDTO {
 
 	return {
 		id: row.id,
+		slug: row.id,
 		title: row.title,
 		description: row.description,
 		type: row.type,
@@ -258,7 +312,7 @@ export function toArtifactDTO(row: ArtifactRow, origin: string): ArtifactDTO {
 		created_at: row.created_at,
 		updated_at: row.updated_at,
 		expires_at: row.expires_at,
-		url: `${origin}/a/${row.id}`,
+		url: `${origin}/${row.id}`,
 		raw_url: `${origin}/raw/${row.id}/${encodedEntry}`,
 		sandbox_url: isHtmlLike ? `${origin}/sandbox/${row.id}/${encodedEntry}` : null,
 	};
