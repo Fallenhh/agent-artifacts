@@ -432,8 +432,9 @@ export function renderArtifactPage(
 								if (src[j] === "$") {
 									if (src[j - 1] !== " " && src[j - 1] !== "\\t" && !/[0-9]/.test(src[j + 1] || "")) {
 										found = j;
-										break;
 									}
+									// Abort on any unescaped '$' (e.g. currency like $1-$2) so we never steal a later math '$'
+									break;
 								}
 								j++;
 							}
@@ -457,6 +458,23 @@ export function renderArtifactPage(
 					return origImage(token);
 				};
 				marked.setOptions({ gfm: true, breaks: false, renderer });
+				// Require double tildes (~~...~~) for GFM strikethrough so single '~' (e.g. ~32 KB ... ~125 KB) never strikes through prose
+				marked.use({
+					tokenizer: {
+						del(src) {
+							const cap = /^~~(?=\\S)([\\s\\S]*?\\S)~~(?!~)/.exec(src);
+							if (cap) {
+								return {
+									type: "del",
+									raw: cap[0],
+									text: cap[1],
+									tokens: this.lexer.inlineTokens(cap[1]),
+								};
+							}
+							return undefined;
+						},
+					},
+				});
 
 				const res = await fetch(rawUrl);
 				const mdText = await res.text();
