@@ -1,0 +1,18 @@
+{
+  "id": "swiss",
+  "name": "Swiss Grid",
+  "description": "High-contrast Swiss modernist sans-serif editorial theme with architectural graphite and sage 3D palette.",
+  "articleTheme": "swiss",
+  "palette3d": {
+    "bg": "#f8f8f6",
+    "panel": "rgba(248, 248, 246, 0.92)",
+    "border": "rgba(31, 35, 32, 0.15)",
+    "ink": "#1f2320",
+    "muted": "#656b66",
+    "substrate": "#252826",
+    "brass": "#a69c88",
+    "primary": "#3d6b5b",
+    "secondary": "#5c6b73",
+    "highlight": "#a36a3e"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "tml",
+  "name": "TML Editorial",
+  "description": "Thinking Machines Lab inspired paper-white editorial canvas with Iowan Old Style serif prose and low-saturation Morandi 3D palette.",
+  "articleTheme": "tml",
+  "palette3d": {
+    "bg": "#f4f3ef",
+    "panel": "rgba(252, 252, 250, 0.9)",
+    "border": "rgba(45, 45, 42, 0.13)",
+    "ink": "#2b2b28",
+    "muted": "#6f6e6a",
+    "substrate": "#2b2e33",
+    "brass": "#b5a486",
+    "primary": "#4a6b8a",
+    "secondary": "#4f7b6c",
+    "highlight": "#a87948"
+  }
+}

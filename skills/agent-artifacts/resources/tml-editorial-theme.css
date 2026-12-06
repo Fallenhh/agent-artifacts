@@ -1,0 +1,100 @@
+/*
+ * Thinking Machines Lab inspired editorial stylesheet (standalone reusable theme)
+ * Paper-white canvas, Iowan Old Style / Newsreader serif prose, IBM Plex Sans tables & TOC,
+ * refined KaTeX sizing, booktabs tables, and quiet editorial colophon.
+ */
+
+:root {
+	color-scheme: light;
+	--bg: #ffffff;
+	--surface: #f3f3f2;
+	--ink: #282828;
+	--ink-strong: #000000;
+	--ink-secondary: #504945;
+	--muted: #676767;
+	--subtle: #969696;
+	--rule: rgba(40, 40, 40, 0.14);
+	--rule-light: rgba(40, 40, 40, 0.08);
+	--rule-strong: #282828;
+	--accent: #0155bf;
+	--accent-soft: rgba(1, 85, 191, 0.06);
+	--font-serif: "Iowan Old Style", "Iowan Old Style BT", "Newsreader", "Noto Serif SC", "Songti SC", Georgia, serif;
+	--font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body {
+	margin: 0;
+	padding: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font-family: var(--font-serif);
+	font-size: 17.5px;
+	line-height: 1.72;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+.prose-wrap { max-width: 740px; margin: 0 auto; padding: 64px 24px 112px; }
+.prose-wrap h1:first-child {
+	margin: 0 0 1.6rem;
+	font-size: clamp(1.95rem, 3.8vw, 2.5rem);
+	font-weight: 400;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	color: var(--ink-strong);
+	text-wrap: balance;
+}
+.prose-wrap h2 { margin: 3.1rem 0 1.05rem; font-size: 1.48rem; font-weight: 500; color: var(--ink-strong); }
+.prose-wrap h3 { margin: 2.4rem 0 0.85rem; font-size: 1.2rem; font-weight: 500; color: var(--ink-strong); }
+.prose-wrap p { margin: 0 0 1.4rem; }
+.prose-wrap blockquote {
+	margin: 1.5rem 0;
+	padding: 2px 0 2px 18px;
+	border-left: 2px solid rgba(40, 40, 40, 0.22);
+	color: var(--ink-secondary);
+	font-size: 15.5px;
+}
+.prose-wrap pre {
+	background: var(--surface);
+	border: 1px solid var(--rule-light);
+	border-radius: 6px;
+	padding: 16px 18px;
+	overflow-x: auto;
+	font-family: var(--font-mono);
+	font-size: 13px;
+}
+.prose-wrap table {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-family: var(--font-sans);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	border-top: 1.5px solid var(--rule-strong);
+	border-bottom: 1.5px solid var(--rule-strong);
+}
+.prose-wrap th, .prose-wrap td {
+	padding: 9px 12px;
+	border-bottom: 1px solid var(--rule-light);
+}
+.prose-wrap thead th {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--ink-strong);
+	border-bottom: 1px solid rgba(40, 40, 40, 0.28);
+}
+.prose-wrap tbody tr:last-child td { border-bottom: 0; }
+
+/* KaTeX optical match to Iowan Old Style */
+.prose-wrap .katex { font-size: 1.03em; color: #141414; -webkit-font-smoothing: auto; }
+.prose-wrap .math-block {
+	margin: 1.65rem 0;
+	padding: 18px 20px;
+	background: #fafaf8;
+	border: 1px solid rgba(40, 40, 40, 0.07);
+	border-radius: 8px;
+	overflow-x: auto;
+	text-align: center;
+}

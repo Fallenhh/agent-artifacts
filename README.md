@@ -1,6 +1,6 @@
 # Agent Artifacts
 
-Public artifacts hosting service for AI agents built on **Cloudflare Workers + R2 + D1**.
+Public artifacts hosting service for AI agents built on **Cloudflare Workers + R2 + D1**, complete with a zero-dependency `aa` CLI, decoupled visual themes (`tml`, `obsidian`, `swiss`), and a ready-to-install agent skill (`skills/agent-artifacts`).
 
 Supports exporting and sharing:
 
@@ -9,6 +9,25 @@ Supports exporting and sharing:
 - **3D Animations & Interactive HTML** (Three.js / WebGL / Canvas running in a strict CSP opaque-origin sandbox)
 - **3D Models** (`.glb` / `.gltf` with interactive `<model-viewer>` orbit & animation controls)
 - **Multi-file Bundles** (directories preserving relative paths)
+
+---
+
+## Deploy with Your AI Agent (Recommended)
+
+Copy and paste this prompt into your AI coding agent / harness (**Antigravity, Claude Code, Cursor, Codex**, etc.):
+
+```text
+Clone https://github.com/Fallenhh/agent-artifacts and follow docs/AGENT_SETUP.md to deploy it to my Cloudflare account (prefer your connected Cloudflare MCP over manual CLI/keys whenever available), install the `aa` CLI onto my PATH, install `skills/agent-artifacts` into your skills directory, and run the end-to-end verification test.
+```
+
+What your agent will do automatically:
+1. Detect your connected **Cloudflare MCP** (or fall back to `cf` CLI) and provision D1 (`agent-artifacts-db`) + R2 (`agent-artifacts-bucket`).
+2. Write a gitignored local `.env`, apply D1 migrations, and deploy the Worker (to `*.workers.dev` or your custom Cloudflare domain).
+3. Auto-generate a strong random API key, store it in Cloudflare Worker Secrets and `~/.config/aa/config.json` (`0600`) without exposing it in chat.
+4. Install `cli/aa` onto your `PATH` and install `skills/agent-artifacts` into your harness.
+5. Verify `aa whoami`, `aa themes`, and a full publish → HTTP 200 → delete smoke test.
+
+---
 
 ## Permissions Model
 
@@ -21,6 +40,7 @@ Supports exporting and sharing:
 
 ```bash
 npm install
+cp .dev.vars.example .dev.vars
 npx cf d1 migrations apply agent-artifacts-db --local --dir ./migrations
 npm run dev
 ```
@@ -32,7 +52,9 @@ npm test
 npm run typecheck
 ```
 
-## Deploy to Cloudflare
+## Manual Deploy to Cloudflare
+
+If you prefer deploying manually instead of using an AI agent:
 
 1. Sign in to Cloudflare CLI: `cf auth login`
 2. Provision D1 & R2 (one time):
@@ -58,4 +80,8 @@ npm run typecheck
    npx wrangler secret put API_KEYS --name agent-artifacts
    ```
 
-See [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md) for CLI (`cli/aa`) and HTTP API examples.
+## Documentation & Bundled Skill
+
+- [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) — Zero-touch AI Agent bootstrap runbook (Cloudflare MCP-first)
+- [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md) — CLI (`cli/aa`) and HTTP API usage examples
+- [skills/agent-artifacts/](skills/agent-artifacts/SKILL.md) — Bundled agent skill with decoupled themes (`tml`, `obsidian`, `swiss`) and Markdown / 3D templates

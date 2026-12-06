@@ -1,0 +1,18 @@
+{
+  "id": "obsidian",
+  "name": "Obsidian Slate",
+  "description": "Low-glare warm dark slate editorial theme with muted steel-blue and sage night-mode 3D palette.",
+  "articleTheme": "obsidian",
+  "palette3d": {
+    "bg": "#14161a",
+    "panel": "rgba(24, 27, 33, 0.88)",
+    "border": "rgba(217, 221, 228, 0.14)",
+    "ink": "#d9dde4",
+    "muted": "#8b94a3",
+    "substrate": "#1d2128",
+    "brass": "#9a8b70",
+    "primary": "#6e92b8",
+    "secondary": "#679483",
+    "highlight": "#c28f58"
+  }
+}
