@@ -5,7 +5,7 @@ Give this prompt / reference to any AI Agent along with `ARTIFACTS_URL` and `ART
 ## Environment Variables
 
 ```bash
-export ARTIFACTS_URL="https://aa.hh.sb"
+export ARTIFACTS_URL="https://artifacts.example.com"
 export ARTIFACTS_API_KEY="<your-api-key>"
 ```
 

@@ -3,7 +3,7 @@
 aa — Lightweight zero-dependency CLI for the Agent Artifacts service.
 
 Supports:
-  aa config set --url https://aa.hh.sb --key <API_KEY>
+  aa config set --url https://artifacts.example.com --key <API_KEY>
   aa whoami
   aa publish <file-or-dir> [--title ...] [--desc ...] [--slug ...] [--published] [--tags a,b] [--type ...] [--entry ...] [--ttl HOURS] [--json]
   aa list [--visibility all|published|unlisted] [--type ...] [--tag ...] [--agent ...] [--q ...] [--limit N] [--json]
@@ -74,7 +74,7 @@ def resolve_connection(args: argparse.Namespace) -> tuple[str, str]:
     base_url = (getattr(args, "url", None) or cfg.get("url") or "").rstrip("/")
     api_key = getattr(args, "key", None) or cfg.get("key") or ""
     if not base_url:
-        sys.exit("Error: Missing service URL. Set ARTIFACTS_URL or run: aa config set --url https://aa.hh.sb")
+        sys.exit("Error: Missing service URL. Set ARTIFACTS_URL or run: aa config set --url https://artifacts.example.com")
     return base_url, api_key
 
 

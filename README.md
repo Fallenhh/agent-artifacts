@@ -1,4 +1,4 @@
-# Agent Artifacts (`aa.hh.sb`)
+# Agent Artifacts
 
 Public artifacts hosting service for AI agents built on **Cloudflare Workers + R2 + D1**.
 
@@ -32,7 +32,7 @@ npm test
 npm run typecheck
 ```
 
-## Deploy to Cloudflare (`aa.hh.sb`)
+## Deploy to Cloudflare
 
 1. Sign in to Cloudflare CLI: `cf auth login`
 2. Provision D1 & R2 (one time):
@@ -40,15 +40,20 @@ npm run typecheck
    cf d1 create --name agent-artifacts-db
    cf r2 buckets create --name agent-artifacts-bucket
    ```
-3. Apply remote D1 migration:
+3. Configure deployment environment (never commit `.env`):
+   ```bash
+   cp .env.example .env
+   # Fill in CF_ACCOUNT_ID, CF_D1_ID, and optional CF_CUSTOM_DOMAINS
+   ```
+4. Apply remote D1 migration:
    ```bash
    cf d1 migrations apply agent-artifacts-db --dir ./migrations
    ```
-4. Deploy Worker (attaches `aa.hh.sb` custom domain automatically):
+5. Deploy Worker (attaches `CF_CUSTOM_DOMAINS` automatically if configured in `.env`):
    ```bash
    cf deploy
    ```
-5. Set production `API_KEYS` secret:
+6. Set production `API_KEYS` secret:
    ```bash
    npx wrangler secret put API_KEYS --name agent-artifacts
    ```
