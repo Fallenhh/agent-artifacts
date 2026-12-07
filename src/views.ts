@@ -146,7 +146,7 @@ export function renderGalleryPage(
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>${safeTitle}</title>
 	${FAVICON_LINK}
 	${GOOGLE_FONTS}
@@ -860,7 +860,7 @@ export function renderArtifactPage(
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>${safeTitle} — ${safeSiteTitle}</title>
 	<meta name="description" content="${safeDesc}">
 	<meta property="og:title" content="${safeTitle}">
@@ -1227,8 +1227,8 @@ export function renderArtifactPage(
 			color: var(--accent);
 			text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
 		}
-		.fullscreen-frame { width: 100vw; height: 100vh; border: 0; display: block; background: #000; }
-		.fullscreen-stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: var(--surface); }
+		.fullscreen-frame { width: 100%; height: 100vh; height: 100dvh; border: 0; display: block; background: #000; }
+		.fullscreen-stage { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: var(--surface); }
 		.floating-controls { position: fixed; bottom: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; }
 		.media-wrap { max-width: 1080px; margin: 36px auto 64px; padding: 0 24px; }
 		.media-stage {
@@ -1266,7 +1266,7 @@ export function renderStatusPage(
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta name="robots" content="noindex, nofollow">
 	<title>${code} — ${escapeHtml(siteTitle)}</title>
 	${FAVICON_LINK}
