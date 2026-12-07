@@ -756,6 +756,36 @@ export function renderArtifactPage(
 				loading="eager"
 			></iframe>
 		`;
+		extraScript = `
+			<script>
+				(function () {
+					const frame = document.getElementById("sandbox-frame");
+					if (!frame) return;
+					const focusFrame = () => {
+						try { frame.focus({ preventScroll: true }); } catch {}
+						try { frame.contentWindow?.focus(); } catch {}
+					};
+					frame.addEventListener("load", focusFrame);
+					requestAnimationFrame(focusFrame);
+					const FORWARD_KEYS = new Set([
+						"ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown",
+						" ", "PageDown", "PageUp", "Home", "End",
+						"g", "G", "n", "N", "p", "P", "f", "F", "Escape"
+					]);
+					window.addEventListener("keydown", (e) => {
+						if (e.metaKey || e.ctrlKey || e.altKey) return;
+						const t = e.target;
+						if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+						if (!FORWARD_KEYS.has(e.key)) return;
+						e.preventDefault();
+						focusFrame();
+						try {
+							frame.contentWindow?.postMessage({ __aaKey: true, key: e.key, shiftKey: e.shiftKey }, "*");
+						} catch {}
+					});
+				})();
+			</script>
+		`;
 	} else if (effectiveMode === "model3d") {
 		extraHead = `<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>`;
 		mainBody = `
