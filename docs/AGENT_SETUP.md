@@ -150,3 +150,5 @@ Report to the user (without printing the API key):
 - Installed `aa` CLI path
 - Installed `agent-artifacts` skill path
 - Confirmation that `aa whoami`, `aa themes`, and publish → HTTP 200 → delete all passed.
+
+> **Optional Companion**: If the user also asked to install slide generation (or wants interactive 16:9 slide decks that publish directly to this service via `aa`), clone [`https://github.com/Fallenhh/aa-slides`](https://github.com/Fallenhh/aa-slides) and follow its `docs/AGENT_SETUP.md`. It automatically detects the configured `aa` CLI.

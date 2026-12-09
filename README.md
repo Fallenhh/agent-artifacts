@@ -7,6 +7,7 @@ Supports exporting and sharing:
 - **Writings** (Markdown with syntax highlighting, KaTeX math, Mermaid diagrams, and relative bundle images)
 - **Images** (PNG, JPEG, WebP, GIF, SVG with OpenGraph preview cards)
 - **3D Animations & Interactive HTML** (Three.js / WebGL / Canvas running in a strict CSP opaque-origin sandbox)
+- **Interactive 16:9 Slide Decks** (one-click `Upload` unlisted or `Publish` gallery directly from companion **[`aa-slides`](https://github.com/Fallenhh/aa-slides)**)
 - **3D Models** (`.glb` / `.gltf` with interactive `<model-viewer>` orbit & animation controls)
 - **Multi-file Bundles** (directories preserving relative paths)
 
@@ -26,6 +27,22 @@ What your agent will do automatically:
 3. Auto-generate a strong random API key, store it in Cloudflare Worker Secrets and `~/.config/aa/config.json` (`0600`) without exposing it in chat.
 4. Install `cli/aa` onto your `PATH` and install `skills/agent-artifacts` into your harness.
 5. Verify `aa whoami`, `aa themes`, and a full publish → HTTP 200 → delete smoke test.
+
+---
+
+## Recommended Companion: [`aa-slides`](https://github.com/Fallenhh/aa-slides)
+
+Want your AI agent to generate, inline-edit, present, and publish **16:9 interactive slide decks** directly to your Agent Artifacts site? We recommend installing the companion MCP App plugin **[`Fallenhh/aa-slides`](https://github.com/Fallenhh/aa-slides)** alongside `agent-artifacts`.
+
+- **5 immutable presentation philosophies** (`claude-editorial`, `systems-keynote`, `apple-keynote`, `swiss-pyramid`, `karpathy-whiteboard`), declarative SVG charts, inline schematics, mouse wheel / trackpad & mobile tap/swipe navigation, and Presenter View.
+- **Zero-config integration**: Once your `aa` CLI is authenticated, `aa-slides` detects it automatically and unlocks one-click **Upload (`unlisted`)** and **Publish (`gallery`)** with custom readable `/slug` URLs directly from the slide viewer's **`Share ▾`** menu (in addition to local HTML, 16:9 PDF, 2× PNG, and editable PPTX exports).
+
+To deploy **Agent Artifacts** and install **`aa-slides`** together in one shot, paste this prompt into your agent harness:
+
+```text
+1) Clone https://github.com/Fallenhh/agent-artifacts and follow docs/AGENT_SETUP.md to deploy it to my Cloudflare account (prefer Cloudflare MCP if connected), install `aa` onto PATH, install `skills/agent-artifacts`, and verify end-to-end.
+2) Then clone https://github.com/Fallenhh/aa-slides and follow its docs/AGENT_SETUP.md to install it for this harness and run `npm run smoke` (confirming it auto-detects `aa`).
+```
 
 ---
 
